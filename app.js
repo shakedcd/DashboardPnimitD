@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '15';
+  const VERSION = '16';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -42,6 +42,13 @@
   const DUTY = { ward: 'תורנות מחלקה', er: 'תורנות מיון', backup: 'כוננות' };
   const KIND = { vacation: 'חופש', sick: 'מחלה', reserve: 'מילואים', students: 'סטודנטים', postcall: 'אחרי תורנות' };
   const OFF = ['vacation', 'sick', 'reserve'];
+  // Senior doctors are shown in bold wherever a name appears; the head of the ward also gets a crown.
+  const SENIORS = new Set(['מזרחי', 'עפרוני', 'משה', 'מרדי', 'פלג', 'מיכל פלג']);
+  const QUEEN = 'מזרחי';
+  const isSenior = (n) => SENIORS.has(String(n || '').trim());
+  /** A name as HTML: seniors in bold, the queen with her crown. */
+  const nm = (n) => (isSenior(n) ? `<b class="sr">${n === QUEEN ? '👑 ' : ''}${esc(n)}</b>` : esc(n));
+  const nms = (list) => list.map(nm).join(', ');
   const LETTER = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 
   /** One-line summary of a person's day: { cls, text, duty }. */
@@ -53,7 +60,9 @@
     if (pd.side) parts.push(SIDE[pd.side]);
     pd.oncall.forEach((o) => parts.push(DUTY[o.type]));
     if (off) parts.push(KIND[off.kind]);
-    let cls = off ? off.kind : pd.side || (duty ? 'duty' : 'off');
+    const pc = pd.postcall && !pd.side && !off;
+    if (pc) parts.push(KIND.postcall);
+    let cls = off ? off.kind : pd.side || (pc ? 'postcall' : duty ? 'duty' : 'off');
     if (!parts.length) {
       if (pd.items.length) { parts.push(pd.items[0].text); cls = 'other'; }
       else {
@@ -332,7 +341,7 @@
   function chip(m, side, me) {
     const cls = `chip ${side || ''} ${m.person && m.person === me ? 'me' : ''}`;
     const note = m.note ? `<small>${esc(m.note)}</small>` : '';
-    const label = esc(m.person || m.name);
+    const label = nm(m.person || m.name);
     return m.person
       ? `<button type="button" class="${cls}" data-act="person" data-p="${esc(m.person)}">${label}${note}</button>`
       : `<span class="${cls}">${label}${note}</span>`;
@@ -353,6 +362,7 @@
     let big;
     if (pd.side) big = SIDE[pd.side] + (pd.note ? ` (${pd.note})` : '');
     else if (vac) big = KIND[vac.kind];
+    else if (pd.postcall) big = KIND.postcall;
     else if (pd.oncall.length) big = DUTY[pd.oncall[0].type];
     else big = statusOf(pd, day.date).text;
     const mates = pd.mates.map((m) => m.person || m.name);
@@ -365,7 +375,7 @@
     return `<section class="card mine-card">
       <h2>${esc(title)}${chg ? `<span class="changed">השתנה · היה: ${esc(chg.was)}</span>` : ''}</h2>
       <div class="big">${esc(big)}</div>
-      ${mates.length ? `<div class="sub">עם ${esc(mates.join(', '))}</div>` : ''}
+      ${mates.length ? `<div class="sub">עם ${nms(mates)}</div>` : ''}
       ${tags.length ? `<div class="rows">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </section>`;
   }
@@ -397,7 +407,7 @@
           const p = ps.length === 1 ? ps[0].person : null;
           const mine = me && ps.some((x) => x.person === me) ? 'mine' : '';
           return p
-            ? `<button type="button" class="${mine}" data-act="person" data-p="${esc(p)}">${esc(raw)}</button>`
+            ? `<button type="button" class="${mine}" data-act="person" data-p="${esc(p)}">${raw.trim() === p ? nm(p) : esc(raw)}</button>`
             : `<em class="${mine}" style="color:inherit;font-weight:700">${esc(raw)}</em>`;
         }).join('')
         : '<em>—</em>';
@@ -413,7 +423,7 @@
     if (away.length) {
       h += `<section class="card"><h2>${day.date === todayIso() ? 'לא נמצאים היום' : 'לא נמצאים'}</h2><ul class="notes">${away.map((it) => `
         <li class="${me && it.people.includes(me) ? 'mine' : ''}">
-          <span class="tag ${it.kind}">${KIND[it.kind]}</span><span>${esc(it.people.length ? it.people.join(', ') : it.text)}</span>
+          <span class="tag ${it.kind}">${KIND[it.kind]}</span><span>${it.people.length ? nms(it.people) : esc(it.text)}</span>
         </li>`).join('')}</ul></section>`;
     }
     if (items.length) {
@@ -437,7 +447,7 @@
         <span>${LETTER[i]}</span><b>${dayNum(d)}</b>${holMark(d)}${st.duty ? '<i class="moon" title="תורנות"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}
       </button>`;
     }).join('');
-    const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
+    const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
       : (date !== today ? `<div class="legend"><button type="button" class="pill" data-act="goto" data-date="${today}">חזרה להיום</button></div>` : '');
     return `<div class="strip">${cells}</div>${legend}`;
   }
@@ -511,20 +521,35 @@
   /* ---------- week view ---------- */
   function renderWeek() {
     const { byDate, roster } = derive();
-    const start = weekStart(state.date);
-    const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-    ensure([...new Set(dates.map(ymOf))]);
     const today = todayIso();
-    const thisWeek = weekStart(today);
-    const diff = Math.round((D(start) - D(thisWeek)) / (7 * 864e5));
-    const sub = { '-1': 'שבוע שעבר', 0: 'השבוע', 1: 'שבוע הבא' }[diff] || '';
+    const month = state.wrange === 'month';
+    let dates, title, sub, jumps;
+    if (month) {
+      const ym = ymOf(state.date);
+      const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
+      dates = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
+      title = R.tabName(ym);
+      const nextYm = addMonths(ymOf(today), 1);
+      sub = ym === ymOf(today) ? 'החודש' : ym === nextYm ? 'חודש הבא' : '';
+      jumps = [{ label: 'החודש', on: ym === ymOf(today), date: today }, { label: 'חודש הבא', on: ym === nextYm, date: `${nextYm}-01` }];
+    } else {
+      const start = weekStart(state.date);
+      dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+      const diff = Math.round((D(start) - D(weekStart(today))) / (7 * 864e5));
+      title = fmtRange(dates[0], dates[6]);
+      sub = { '-1': 'שבוע שעבר', 0: 'השבוע', 1: 'שבוע הבא' }[diff] || '';
+      jumps = [0, 1].map((n) => ({ label: ['השבוע', 'שבוע הבא'][n], on: diff === n, date: addDays(today, 7 * n) }));
+    }
+    ensure([...new Set(dates.map(ymOf))]);
     const me = state.me;
     const names = (raw) => R.people(raw, roster).map((m) => {
-      const n = esc(m.person || m.name);
+      const n = nm(m.person || m.name);
       return me && m.person === me ? `<mark>${n}</mark>` : n;
     }).join(', ');
-    let h = top() + datebar(fmtRange(dates[0], dates[6]), sub, false) +
-      seg([0, 1].map((n) => ({ label: ['השבוע', 'שבוע הבא'][n], on: diff === n, attrs: `data-act="goto" data-date="${addDays(today, 7 * n)}" data-keep="1"` })));
+    let h = top() +
+      seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: (state.wrange || 'week') === v, attrs: `data-act="wrange" data-v="${v}"` }))) +
+      datebar(title, sub, false) +
+      seg(jumps.map((j) => ({ label: j.label, on: j.on, attrs: `data-act="goto" data-date="${j.date}" data-keep="1"` })));
     let any = false;
     for (const date of dates) {
       const day = byDate.get(date);
@@ -546,10 +571,11 @@
         <div class="head"><b>יום ${R.DAYS[dow(date)]}</b><span>${fmtShort(date)}${hol ? ` · ${esc(hol)}` : ''}</span><span class="today badges">${mineTag}</span></div>
         ${day.blue ? `<div class="line"><i class="dot blue"></i><span>${names(day.blue)} <small class="count">(${st.blue})</small></span></div>` : ''}
         ${day.orange ? `<div class="line"><i class="dot orange"></i><span>${names(day.orange)} <small class="count">(${st.orange})</small></span></div>` : ''}
-        ${away.length ? `<div class="line"><span class="lbl">חסרים</span><span class="muted">${away.map((n) => (me && n === me ? `<mark>${esc(n)}</mark>` : esc(n))).join(', ')}</span></div>` : ''}
+        ${away.length ? `<div class="line"><span class="lbl">חסרים</span><span class="muted">${away.map((n) => (me && n === me ? `<mark>${esc(n)}</mark>` : nm(n))).join(', ')}</span></div>` : ''}
         ${duty.length ? `<div class="line"><span class="lbl">תורנים</span><span>${duty.map((raw) => {
-          const t = esc(raw);
-          return me && R.people(raw, roster).some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
+          const ps = R.people(raw, roster);
+          const t = ps.length === 1 && ps[0].person ? esc(raw).replace(esc(ps[0].person), nm(ps[0].person)) : esc(raw);
+          return me && ps.some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
         }).join(', ')}</span></div>` : ''}
       </button>`;
     }
@@ -579,7 +605,7 @@
     ensure([...new Set(dates.map(ymOf))]);
 
     let h = top() + `<div class="who">
-        <button type="button" class="who-name" data-act="search">${who ? esc(who) : 'בחירת שם…'}<small>${ICON.search}</small></button>
+        <button type="button" class="who-name" data-act="search"><span>${who ? nm(who) : 'בחירת שם…'}</span><small>${ICON.search}</small></button>
         ${!who ? '' : state.me && who !== state.me
           ? '<button type="button" data-act="back-me">חזרה אליי</button>'
           : `<button type="button" data-act="setme" class="${who === state.me ? 'on' : ''}">${who === state.me ? '★ זה אני' : 'זה אני'}</button>`}
@@ -588,6 +614,10 @@
       ensure([ymOf(today)]);
       return h + '<div class="card empty">בוחרים שם מהרשימה כדי לראות את הסידור האישי.<br>אחרי לחיצה על "זה אני" השם יסומן בכל המסכים.</div>';
     }
+    // What is happening today comes first, whatever week or month is being browsed below.
+    ensure([ymOf(today)]);
+    const todayDay = byDate.get(today);
+    if (todayDay) h += `<div data-act="goto" data-date="${today}" class="tap">${myCard(todayDay, who, `היום · יום ${R.DAYS[dow(today)]} ${fmtShort(today)}`)}</div>`;
     if (who === state.me) h += changeBanner('') + nextUp() + installHint();
     h += reviewCard(who);
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
@@ -595,7 +625,7 @@
 
     const rows = dates.map((date) => ({ date, day: byDate.get(date) })).map((r) => ({ ...r, pd: r.day ? R.personDay(r.day, who, roster) : null }));
     const has = {
-      work: (r) => r.pd && !!r.pd.side,
+      work: (r) => r.pd && r.pd.worked,
       duty: (r) => r.pd && r.pd.oncall.length > 0,
       vacation: (r) => r.pd && r.pd.items.some((i) => i.kind === 'vacation'),
       students: (r) => r.pd && r.pd.items.some((i) => i.kind === 'students'),
@@ -614,7 +644,7 @@
           const dim = state.filter !== 'all' && !has[state.filter](r) ? 'dim' : '';
           return `<button type="button" class="st-${st.cls} ${restCls(r.date)} ${dim} ${r.date === today ? 'now' : ''}" data-act="goto" data-date="${r.date}" aria-label="${fmtLong(r.date)} · ${esc(st.text)}"><b>${dayNum(r.date)}</b>${holMark(r.date)}${st.duty ? '<i class="moon"></i>' : ''}${r.pd && r.pd.items.some((i) => i.kind === 'students') ? '<i class="stud"></i>' : ''}</button>`;
         }).join('')}</div>
-        <div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="stud"></i>סטודנטים</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span></div>
+        <div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="stud"></i>סטודנטים</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span></div>
         ${holidayList(dates)}
       </section>`;
     }
@@ -622,7 +652,7 @@
       const runs = vacationRuns(dates);
       if (runs.length) {
         h += `<section class="card"><h2>מי בחופש החודש</h2><ul class="hols plain">${runs.map((r) => `<li class="${r.person === who ? 'mine' : ''}"><b>${fmtRange(r.start, r.end)}</b>
-          <button type="button" data-act="person" data-p="${esc(r.person)}">${esc(r.person)}</button>${r.kind === 'reserve' ? ' <span class="tag reserve">מילואים</span>' : ''}</li>`).join('')}</ul></section>`;
+          <button type="button" data-act="person" data-p="${esc(r.person)}">${nm(r.person)}</button>${r.kind === 'reserve' ? ' <span class="tag reserve">מילואים</span>' : ''}</li>`).join('')}</ul></section>`;
       }
     }
     // In a month the calendar already shows plain team days, so the list keeps only what needs words.
@@ -639,10 +669,10 @@
           if (KIND[i.kind]) badges += `<span class="tag ${i.kind}">${KIND[i.kind]}</span>`;
           texts += `<div class="txt">${esc(i.text)}</div>`;
         });
-        if (pd.mates.length) withLine = `<div class="with">עם ${esc(pd.mates.map((m) => m.person || m.name).join(', '))}</div>`;
+        if (pd.mates.length) withLine = `<div class="with">עם ${nms(pd.mates.map((m) => m.person || m.name))}</div>`;
         if (pd.items.some((i) => i.kind === 'vacation')) {
           const also = [...new Set(awayOn(day).filter((x) => x.kind === 'vacation' && x.person !== who).map((x) => x.person))];
-          if (also.length) withLine += `<div class="with">גם בחופש: ${esc(also.join(', '))}</div>`;
+          if (also.length) withLine += `<div class="with">גם בחופש: ${nms(also)}</div>`;
         }
       }
       const off = !pd || pd.empty;
@@ -682,7 +712,7 @@
     ensure([today, addMonths(today, -1), addMonths(today, 1)]);
     const names = roster.names.filter((n) => recent.has(n));
     const body = names.length
-      ? `<div class="names">${names.map((n) => `<button type="button" data-act="i-am" data-p="${esc(n)}">${esc(n)}</button>`).join('')}</div>`
+      ? `<div class="names">${names.map((n) => `<button type="button" data-act="i-am" data-p="${esc(n)}">${nm(n)}</button>`).join('')}</div>`
       : (state.busy ? '<div class="skeleton"></div><div class="skeleton"></div>' : banner());
     $tabs.hidden = true;
     $app.innerHTML = `<div class="onboard">
@@ -699,7 +729,7 @@
     const { roster, recent } = derive();
     const now = roster.names.filter((n) => recent.has(n));
     const old = roster.names.filter((n) => !recent.has(n));
-    const btn = (n, cls) => `<button type="button" class="${cls}" data-act="pick-name" data-p="${esc(n)}">${esc(n)}</button>`;
+    const btn = (n, cls) => `<button type="button" class="${cls}" data-act="pick-name" data-p="${esc(n)}">${nm(n)}</button>`;
     $sheet.dataset.mode = mode;
     $sheet.innerHTML = `<div class="sheet picker">
       <h2>${mode === 'me' ? 'מי את/ה?' : 'חיפוש שם'} <button type="button" data-act="close">סגירה</button></h2>
@@ -848,7 +878,7 @@
   /* ---------- events ---------- */
   function step(n) {
     if (state.view === 'day') state.date = addDays(state.date, n);
-    else if (state.view === 'week' || state.range === 'week') state.date = addDays(state.date, 7 * n);
+    else if (state.view === 'week' ? state.wrange !== 'month' : state.range === 'week') state.date = addDays(state.date, 7 * n);
     else state.date = `${addMonths(ymOf(state.date), n)}-01`;
   }
 
@@ -876,12 +906,16 @@
       if (navigator.share) navigator.share({ text }).catch(() => {});
       else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     }
-    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; render(); }
+    // A first-time choice of name opens straight into that person's year in review, as a welcome.
+    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; state.review = { who: state.me, year: reviewYear(), i: 0 }; render(); }
     else if (act === 'search') { openPicker('view'); }
     else if (act === 'search-me') { openPicker('me'); }
     else if (act === 'pick-name') {
       const v = el.dataset.p;
-      if ($sheet.dataset.mode === 'me') setMe(v);
+      if ($sheet.dataset.mode === 'me') {
+        if (!state.me) state.review = { who: v, year: reviewYear(), i: 0 };
+        setMe(v);
+      }
       state.view = 'me'; window.scrollTo(0, 0);
       state.person = v; state.filter = 'all'; derived = null;
       closeSettings(); render();
@@ -904,6 +938,7 @@
     else if (act === 'setme') { setMe(state.person === state.me ? null : (state.person || state.me)); render(); }
     else if (act === 'filter') { state.filter = state.filter === el.dataset.v ? 'all' : el.dataset.v; render(); }
     else if (act === 'range') { state.range = el.dataset.v; render(); }
+    else if (act === 'wrange') { state.wrange = el.dataset.v; render(); }
     else if (act === 'refresh') { refreshVisible(true); }
     else if (act === 'settings') { openSettings(); }
     else if (act === 'close') { closeSettings(); }

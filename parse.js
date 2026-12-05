@@ -291,6 +291,9 @@
       }
     }
     res.items = dayItems(day, roster).filter((it) => it.people.includes(person));
+    // The morning after an on-call (א.ת.) is a working day, even though the person is on neither team.
+    res.postcall = res.items.some((it) => it.kind === 'postcall');
+    res.worked = !!res.side || res.postcall;
     res.empty = !res.side && !res.oncall.length && !res.items.length;
     return res;
   }

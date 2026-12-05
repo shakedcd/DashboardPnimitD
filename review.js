@@ -32,8 +32,9 @@
       s.daysSeen++;
       const wd = dow(day.date);
 
+      if (pd.worked) s.work++;
       if (pd.side) {
-        s.work++; s[pd.side]++;
+        s[pd.side]++;
         pd.mates.forEach((m) => { if (m.person && m.person !== who) bump(s.mates, m.person); });
       }
       if (pd.oncall.length) {
@@ -50,7 +51,7 @@
       }
 
       // longest run of days in a row with a team day or an on-call
-      if (pd.side || pd.oncall.length) {
+      if (pd.worked || pd.oncall.length) {
         if (streak && next(streak.end) === day.date) { streak.end = day.date; streak.len++; }
         else streak = { start: day.date, end: day.date, len: 1 };
         if (!s.streak || streak.len > s.streak.len) s.streak = { ...streak };
@@ -135,13 +136,13 @@
     }
 
     const side = s.orange > s.blue ? 'orange' : s.blue > s.orange ? 'blue' : null;
-    const pct = s.work ? Math.round((Math.max(s.blue, s.orange) / s.work) * 100) : 0;
+    const pct = s.blue + s.orange ? Math.round((Math.max(s.blue, s.orange) / (s.blue + s.orange)) * 100) : 0;
     out.push({ theme: side === 'orange' ? 'orange' : 'blue', html: `
-      <p class="kicker">ימים בצוות</p>
+      <p class="kicker">ימי עבודה</p>
       <div class="huge">${num(s.work)}</div>
       <p class="lead">ימים של סבבים, מכתבים וקבלות 🏥</p>
       <div class="split"><i style="flex:${s.blue || 0.01}" class="b"></i><i style="flex:${s.orange || 0.01}" class="o"></i></div>
-      <p class="pair"><span>💙 כחול ${s.blue}</span><span>🧡 כתום ${s.orange}</span></p>
+      <p class="pair"><span>💙 כחול ${s.blue}</span><span>🧡 כתום ${s.orange}</span>${s.work - s.blue - s.orange > 0 ? `<span>☕ אחרי תורנות ${s.work - s.blue - s.orange}</span>` : ''}</p>
       <p class="lead strong">${side ? `הלב ${yours} ${side === 'orange' ? 'כתום' : 'כחול'} (${pct}%)` : 'חצי כחול, חצי כתום. דיפלומטיה מושלמת.'}</p>` });
 
     out.push({ theme: 'night', html: `
@@ -202,7 +203,7 @@
     const p = s.persona;
     const share = [
       `🩺 השנה ${ctx.mine ? 'שלי' : `של ${s.who}`} בפנימית ד׳ אימפריה · ${s.year}`,
-      `🏥 ${s.work} ימים בצוות (💙 ${s.blue} · 🧡 ${s.orange})`,
+      `🏥 ${s.work} ימי עבודה (💙 ${s.blue} · 🧡 ${s.orange})`,
       `🌙 ${s.dutyTotal} תורנויות וכוננויות${s.weekendDuty ? `, ${s.weekendDuty} בסופ״ש` : ''}`,
       s.students ? `🎓 ${s.students} ימים עם סטודנטים` : '',
       `🏖️ ${s.vacation} ימי חופש`,
@@ -214,7 +215,7 @@
       <h1 class="title xl">${e(p.title)}</h1>
       <p class="lead">${e(p.why)}</p>
       <div class="recap">
-        <div><b>${s.work}</b><span>ימים בצוות</span></div>
+        <div><b>${s.work}</b><span>ימי עבודה</span></div>
         <div><b>${s.dutyTotal}</b><span>תורנויות</span></div>
         <div><b>${s.vacation}</b><span>ימי חופש</span></div>
         <div><b>${s.students}</b><span>ימי סטודנטים</span></div>
