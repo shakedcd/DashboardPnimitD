@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '22';
+  const VERSION = '23';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -756,6 +756,7 @@
       <p>בוחרים שם פעם אחת, והאפליקציה תפתח תמיד על הסידור שלך.</p>
       ${body}
       <button type="button" class="secondary wide" data-act="search-me">השם שלי לא ברשימה</button>
+      <button type="button" class="link" data-act="tour">▶ איך זה עובד? סרטון של שלוש דקות</button>
       <button type="button" class="link" data-act="skip-me">דילוג, רק להציץ בסידור</button>
     </div>`;
   }
@@ -798,6 +799,7 @@
     const link = `${location.origin}${location.pathname}?sheet=${state.sheet}`;
     $sheet.innerHTML = `<div class="sheet">
       <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
+      <button type="button" class="tour-btn" data-act="tour"><img src="media/tour.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של שלוש דקות באפליקציה, עם הסבר בקול</small></span></button>
       <h3>מי אני</h3>
       <button type="button" class="secondary" data-act="search-me" style="margin-top:0">${state.me ? esc(state.me) + ' · החלפה' : 'בחירת שם'}</button>
       <h3>שיתוף עם הצוות</h3>
@@ -815,7 +817,19 @@
     </div>`;
     if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', '');
   }
-  const closeSettings = () => { if ($sheet.open) $sheet.close(); };
+  const closeSettings = () => { $sheet.querySelectorAll('video').forEach((v) => v.pause()); if ($sheet.open) $sheet.close(); };
+  /** The guided tour: a short narrated video that lives with the app. */
+  function openTour() {
+    $sheet.dataset.mode = 'tour';
+    $sheet.innerHTML = `<div class="sheet tour">
+      <h2>סרטון הדרכה <button type="button" data-act="close">סגירה</button></h2>
+      <video controls playsinline preload="metadata" poster="media/tour.jpg" src="media/tour.mp4"></video>
+      <p class="fine">כשלוש דקות, עם קריינות וכתוביות. השמות והסידורים שבסרטון בדויים.</p>
+    </div>`;
+    if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
+  }
+  // A video must not keep talking after its sheet was closed.
+  $sheet.addEventListener('close', () => $sheet.querySelectorAll('video').forEach((v) => v.pause()));
 
   /* ---------- year in review ---------- */
   // In January and February people still want to look back at the year that just ended.
@@ -978,6 +992,7 @@
     else if (act === 'step-month') { const ym = addMonths(ymOf(state.date), +el.dataset.n); state.date = ym === ymOf(todayIso()) ? todayIso() : `${ym}-01`; render(); }
     else if (act === 'refresh') { refreshVisible(true); }
     else if (act === 'settings') { openSettings(); }
+    else if (act === 'tour') { openTour(); }
     else if (act === 'close') { closeSettings(); }
     else if (act === 'open-sheet') { window.open(`https://docs.google.com/spreadsheets/d/${state.sheet}/edit`, '_blank', 'noopener'); }
     else if (act === 'reset') {

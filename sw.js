@@ -1,5 +1,5 @@
 /* Offline support: the app shell is cached; rota data is cached by the app itself. */
-const CACHE = 'rota-shell-v22';
+const CACHE = 'rota-shell-v23';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'parse.js', 'holidays.js', 'review.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon.svg', 'icons/ichilov.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,6 +16,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.endsWith('.mp4')) return; // video is streamed in pieces straight from the network, never cached
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }) // always ask the server, so a new version is picked up at once
       .then((res) => {
