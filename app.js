@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '32';
+  const VERSION = '33';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -790,7 +790,8 @@
     const { roster, recent } = derive();
     $sheet.dataset.mode = mode;
     $sheet.innerHTML = `<div class="sheet picker">
-      <h2>${mode === 'me' ? 'מי את/ה?' : 'חיפוש שם'} <button type="button" data-act="close">סגירה</button></h2>
+      <h2>${mode === 'me' ? (state.me ? 'החלפת משתמש' : 'מי את/ה?') : 'חיפוש רופא אחר'} <button type="button" data-act="close">סגירה</button></h2>
+      ${mode === 'me' && state.me ? `<p class="fine">כרגע מחובר: <b>${esc(state.me)}</b>. בחירת שם אחר תחליף את המשתמש בטלפון הזה.</p>` : mode === 'view' ? '<p class="fine">רק להציץ בסידור של מישהו אחר. המשתמש שלך לא משתנה.</p>' : ''}
       ${combo('pick-name', roster.names.filter((n) => recent.has(n)), roster.names.filter((n) => !recent.has(n)))}
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
