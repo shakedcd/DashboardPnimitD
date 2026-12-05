@@ -394,3 +394,12 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .story .chrome .x { margin-top: 0; align-self: auto; }
 .story .wa { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 12px; border-radius: 999px; background: #25d366; color: #06301a; font-size: 14.5px; font-weight: 800; }
 .story .wa svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* who is here today */
+.here .here-head { display: flex; width: 100%; align-items: baseline; justify-content: space-between; text-align: start; }
+.here .here-head b { font-size: 16px; }
+.here .here-head span { font-size: 13px; color: var(--accent); font-weight: 650; }
+.here .here-head + .line { margin-top: 8px; }
+.here .line { font-size: 15px; padding: 3px 0; }
+.here .line small { color: var(--muted); font-weight: 500; }
+.line .lbl.wide { width: 78px; }

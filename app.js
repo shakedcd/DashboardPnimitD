@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '18';
+  const VERSION = '19';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -389,6 +389,33 @@
     </section>`;
   }
 
+  /** "Who is here today": both teams and the on-call doctors, folded open or shut by the person. */
+  function hereCard(day) {
+    const { roster } = derive();
+    const open = LS.get('rota:here') !== 0;
+    const me = state.me;
+    const list = (ms) => ms.map((m) => {
+      const n = nm(m.person || m.name) + (m.note ? ` <small>(${esc(m.note)})</small>` : '');
+      return me && m.person === me ? `<mark>${n}</mark>` : n;
+    }).join(', ');
+    const blue = R.people(day.blue, roster), orange = R.people(day.orange, roster);
+    const duty = (type) => day[type].map((raw) => {
+      const ps = R.people(raw, roster);
+      const t = ps.length === 1 && ps[0].person ? esc(raw).replace(esc(ps[0].person), nm(ps[0].person)) : esc(raw);
+      return me && ps.some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
+    }).join(', ');
+    const row = (label, body) => (body ? `<div class="line"><span class="lbl wide">${label}</span><span>${body}</span></div>` : '');
+    const body = !open ? '' : (
+      (blue.length ? `<div class="line"><i class="dot blue"></i><span>${list(blue)} <small class="count">(${blue.length})</small></span></div>` : '') +
+      (orange.length ? `<div class="line"><i class="dot orange"></i><span>${list(orange)} <small class="count">(${orange.length})</small></span></div>` : '') +
+      row('תורן מחלקה', duty('ward')) + row('תורן מיון', duty('er')) + row('כונן', duty('backup'))
+    ) || '<div class="line muted">אין שיבוצים להיום בגיליון.</div>';
+    return `<section class="card here">
+      <button type="button" class="here-head" data-act="here" aria-expanded="${open}"><b>מי פה היום</b><span>${open ? 'הסתרה' : 'הצגה'}</span></button>
+      ${body}
+    </section>`;
+  }
+
   function dayBody(day) {
     const { roster } = derive();
     const me = state.me;
@@ -626,7 +653,7 @@
     // What is happening today comes first, whatever week or month is being browsed below.
     ensure([ymOf(today)]);
     const todayDay = byDate.get(today);
-    if (todayDay) h += `<div data-act="goto" data-date="${today}" class="tap">${myCard(todayDay, who, `היום · יום ${R.DAYS[dow(today)]} ${fmtShort(today)}`)}</div>`;
+    if (todayDay) h += `<div data-act="goto" data-date="${today}" class="tap">${myCard(todayDay, who, `היום · יום ${R.DAYS[dow(today)]} ${fmtShort(today)}`)}</div>` + hereCard(todayDay);
     if (who === state.me) h += changeBanner('') + nextUp() + installHint();
     h += reviewCard(who);
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
@@ -917,7 +944,7 @@
       whatsapp(el.dataset.text);
     }
     // A first-time choice of name opens straight into that person's year in review, as a welcome.
-    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; state.review = { who: state.me, year: reviewYear(), i: 0 }; render(); }
+    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; state.review = { who: state.me, year: reviewYear(), i: 0 }; window.scrollTo(0, 0); render(); }
     else if (act === 'search') { openPicker('view'); }
     else if (act === 'search-me') { openPicker('me'); }
     else if (act === 'pick-name') {
@@ -932,6 +959,7 @@
     }
     else if (act === 'skip-me') { LS.set('rota:skipme', 1); state.view = 'day'; render(); }
     else if (act === 'back-me') { state.person = state.me; state.filter = 'all'; derived = null; render(); }
+    else if (act === 'here') { LS.set('rota:here', LS.get('rota:here') === 0 ? 1 : 0); render(); }
     else if (act === 'hint-ok') { LS.set('rota:hint', 1); render(); }
     else if (act === 'share-week') {
       whatsapp(el.dataset.text);
