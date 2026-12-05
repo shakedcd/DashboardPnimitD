@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '24';
+  const VERSION = '25';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -164,7 +164,7 @@
         // every answer carries a signature of the tab's content, and a new signature means the tab was edited.
         if (table.sig) {
           const sigs = LS.get('rota:sig') || {};
-          if (sigs[ym] && sigs[ym] !== table.sig) LS.set('rota:edited', Date.now());
+          if (sigs[ym] && sigs[ym] !== table.sig) LS.set('rota:edited', { at: Date.now(), ym });
           if (!LS.get('rota:sig0')) LS.set('rota:sig0', Date.now());
           if (sigs[ym] !== table.sig) { sigs[ym] = table.sig; LS.set('rota:sig', sigs); }
         }
@@ -324,7 +324,9 @@
     }
     const stamp = (ms) => { const t = new Date(ms); return `${t.getDate()}.${t.getMonth() + 1} ${pad(t.getHours())}:${pad(t.getMinutes())}`; };
     const edited = LS.get('rota:edited'), since = LS.get('rota:sig0');
-    const editLine = edited ? `שינוי אחרון בגיליון: ${stamp(edited)}` : since ? `לא זוהה שינוי בגיליון מאז ${stamp(since)}` : '';
+    // The time is when this phone noticed the edit, which is all a link-shared sheet lets a reader know.
+    const ed = edited && typeof edited === 'object' ? edited : edited ? { at: edited } : null;
+    const editLine = ed ? `זוהה שינוי בגיליון${ed.ym ? ` (${R.MONTHS[+ed.ym.slice(5) - 1]})` : ''}: ${stamp(ed.at)}` : since ? `לא זוהה שינוי בגיליון מאז ${stamp(since)}` : '';
     return `<header class="top">
       <img class="logo" src="icons/ichilov.png" alt="איכילוב" onerror="this.remove()">
       <h1>פנימית ד׳ אימפריה<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small>${editLine ? `<small class="edit">${esc(editLine)}</small>` : ''}</h1>
@@ -653,6 +655,7 @@
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
       datebar(title, sub, false);
 
+    const tourLink = '<button type="button" class="link wide" data-act="tour">▶ סרטון הדרכה: איך משתמשים באפליקציה</button>';
     const rows = dates.map((date) => ({ date, day: byDate.get(date) })).map((r) => ({ ...r, pd: r.day ? R.personDay(r.day, who, roster) : null }));
     const has = {
       work: (r) => r.pd && r.pd.worked,
@@ -688,8 +691,8 @@
     // In a month the calendar already shows plain team days, so the list keeps only what needs words.
     const notable = (r) => r.pd && (r.pd.oncall.length > 0 || r.pd.items.length > 0);
     const shown = state.filter !== 'all' ? rows.filter(has[state.filter]) : month ? rows.filter(notable) : rows;
-    if (month && !shown.length) return h;
-    if (!shown.length) return h + '<div class="card empty">אין ימים כאלה בטווח הזה.</div>';
+    if (month && !shown.length) return h + tourLink;
+    if (!shown.length) return h + '<div class="card empty">אין ימים כאלה בטווח הזה.</div>' + tourLink;
     h += `<section class="card">${shown.map(({ date, day, pd }) => {
       let badges = '', texts = '', withLine = '';
       if (pd) {
@@ -718,7 +721,7 @@
       const text = `הסידור של ${who}, ${title}\n${lines.join('\n')}`;
       h += `<button type="button" class="secondary wide" data-act="share-week" data-text="${esc(text)}">שליחת השבוע בוואטסאפ</button>`;
     }
-    return h;
+    return h + tourLink;
   }
 
   /* ---------- setup & settings ---------- */

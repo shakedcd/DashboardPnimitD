@@ -412,3 +412,4 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .tour-btn img { width: 46px; height: 82px; object-fit: cover; border-radius: 8px; flex: none; }
 .tour-btn b { display: block; font-size: 16px; }
 .tour-btn small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.link.wide { display: block; width: 100%; text-align: center; margin-top: 6px; }
