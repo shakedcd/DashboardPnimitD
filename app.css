@@ -413,3 +413,65 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .tour-btn b { display: block; font-size: 16px; }
 .tour-btn small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .link.wide { display: block; width: 100%; text-align: center; margin-top: 6px; }
+
+/* ---- v26: more colour ---- */
+:root { --pink: #c2255c; --pink-bg: #fde4ee; --grad: linear-gradient(120deg, #2447d6 0%, #5a2bc4 60%, #c0308a 100%); --bg2: #f6f0ff; --bg3: #fff4ea; }
+@media (prefers-color-scheme: dark) {
+  :root { --pink: #ff8fb5; --pink-bg: #45192b; --grad: linear-gradient(120deg, #1c3391 0%, #45229a 60%, #8a2468 100%); --bg2: #141225; --bg3: #17131a; }
+}
+body { background: linear-gradient(180deg, var(--bg) 0, var(--bg2) 45%, var(--bg3) 100%) fixed; }
+
+.top { margin: 0 -16px 10px; padding: 14px 16px 12px; background: var(--grad); color: #fff; border-radius: 0 0 22px 22px; box-shadow: 0 6px 18px rgba(60, 40, 160, .25); }
+.top h1 small { color: rgba(255, 255, 255, .85); }
+.top .icon-btn { color: #fff; }
+.top .icon-btn:active { background: rgba(255, 255, 255, .2); }
+
+.seg button.on { background: var(--blue); color: #fff; }
+.tabs button.on { background: var(--grad); color: #fff; }
+
+.stats button { border-bottom: 4px solid transparent; }
+.stats button:nth-child(1) { background: var(--blue-bg); border-color: var(--blue); }
+.stats button:nth-child(1) b { color: var(--blue-ink); }
+.stats button:nth-child(2) { background: var(--pink-bg); border-color: var(--pink); }
+.stats button:nth-child(2) b { color: var(--pink); }
+.stats button:nth-child(3) { background: var(--green-bg); border-color: var(--green); }
+.stats button:nth-child(3) b { color: var(--green); }
+.stats button:nth-child(4) { background: var(--violet-bg); border-color: var(--violet); }
+.stats button:nth-child(4) b { color: var(--violet); }
+.stats span { color: var(--ink); opacity: .75; }
+
+.next button:first-child { background: var(--pink-bg); }
+.next button:first-child span { color: var(--pink); }
+.next button + button, .next button.vac:first-child { background: var(--green-bg); }
+.next button + button span, .next button.vac:first-child span { color: var(--green); }
+.next em { color: var(--ink); opacity: .7; }
+
+.mine-card { background: var(--grad); }
+.datebar .cur b { color: var(--accent); }
+
+/* "who is here today": large, split by side */
+.here { padding: 16px 14px; border-top: 5px solid transparent; border-image: linear-gradient(90deg, var(--orange), var(--blue)) 1; border-radius: 0 0 var(--r) var(--r); }
+.here .here-head b { font-size: 22px; font-weight: 850; letter-spacing: -.01em; }
+.here .here-head span { font-size: 13px; color: var(--accent); font-weight: 650; }
+.here.open .here-head { margin-bottom: 12px; }
+.hside { border-radius: 14px; padding: 11px 12px 12px; margin-bottom: 10px; border-inline-start: 6px solid; }
+.hside.blue { background: var(--blue-bg); border-color: var(--blue); }
+.hside.orange { background: var(--orange-bg); border-color: var(--orange); }
+.hside h3 { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 800; margin-bottom: 9px; }
+.hside.blue h3 { color: var(--blue-ink); }
+.hside.orange h3 { color: var(--orange-ink); }
+.hside h3 span { margin-inline-start: auto; min-width: 26px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 14px; color: #fff; }
+.hside.blue h3 span { background: var(--blue); }
+.hside.orange h3 span { background: var(--orange); }
+.hchips { display: flex; flex-wrap: wrap; gap: 7px; }
+.hchip { background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 16px; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.hchip small { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.hchip.me { background: var(--me); outline: 2px solid var(--ink); }
+.hduties { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.hduty { border-radius: 14px; padding: 9px 10px; text-align: center; min-width: 0; }
+.hduty span { display: block; font-size: 12px; font-weight: 750; }
+.hduty b { display: block; font-size: 16px; font-weight: 800; margin-top: 2px; overflow-wrap: anywhere; }
+.hduty.ward { background: var(--pink-bg); } .hduty.ward span { color: var(--pink); }
+.hduty.er { background: var(--red-bg); } .hduty.er span { color: var(--red); }
+.hduty.backup { background: var(--violet-bg); } .hduty.backup span { color: var(--violet); }
+.hduty.me { outline: 2px solid var(--ink); }

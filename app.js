@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '25';
+  const VERSION = '26';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -326,7 +326,7 @@
     const edited = LS.get('rota:edited'), since = LS.get('rota:sig0');
     // The time is when this phone noticed the edit, which is all a link-shared sheet lets a reader know.
     const ed = edited && typeof edited === 'object' ? edited : edited ? { at: edited } : null;
-    const editLine = ed ? `זוהה שינוי בגיליון${ed.ym ? ` (${R.MONTHS[+ed.ym.slice(5) - 1]})` : ''}: ${stamp(ed.at)}` : since ? `לא זוהה שינוי בגיליון מאז ${stamp(since)}` : '';
+    const editLine = ed ? `זוהה שינוי בגיליון${ed.ym ? ` (${R.MONTHS[+ed.ym.slice(5) - 1]})` : ''}: ${stamp(ed.at)}` : since && Date.now() - since > 36e5 ? `לא זוהה שינוי בגיליון מאז ${stamp(since)}` : '';
     return `<header class="top">
       <img class="logo" src="icons/ichilov.png" alt="איכילוב" onerror="this.remove()">
       <h1>פנימית ד׳ אימפריה<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small>${editLine ? `<small class="edit">${esc(editLine)}</small>` : ''}</h1>
@@ -432,22 +432,30 @@
     const { roster } = derive();
     const open = LS.get('rota:here') !== 0;
     const me = state.me;
-    const list = (ms) => ms.map((m) => {
+    const chips = (ms) => ms.map((m) => {
       const n = nm(m.person || m.name) + (m.note ? ` <small>(${esc(m.note)})</small>` : '');
-      return me && m.person === me ? `<mark>${n}</mark>` : n;
-    }).join(', ');
+      return `<span class="hchip ${me && m.person === me ? 'me' : ''}">${n}</span>`;
+    }).join('');
     const blue = R.people(day.blue, roster), orange = R.people(day.orange, roster);
-    const duty = (type) => day[type].map((raw) => {
-      const d = dutyHtml(raw, roster);
-      return me && d.people.some((m) => m.person === me) ? `<mark>${d.html}</mark>` : d.html;
-    }).join(', ');
-    const row = (label, body) => (body ? `<div class="line"><span class="lbl wide">${label}</span><span>${body}</span></div>` : '');
+    const panel = (side, ms) => (ms.length ? `<div class="hside ${side}">
+        <h3><i class="dot ${side}"></i>${SIDE[side]}<span>${ms.length}</span></h3>
+        <div class="hchips">${chips(ms)}</div>
+      </div>` : '');
+    const duty = (type, label) => {
+      if (!day[type].length) return '';
+      let mine = false;
+      const body = day[type].map((raw) => {
+        const d = dutyHtml(raw, roster);
+        if (me && d.people.some((m) => m.person === me)) mine = true;
+        return d.html;
+      }).join(', ');
+      return `<div class="hduty ${type} ${mine ? 'me' : ''}"><span>${label}</span><b>${body}</b></div>`;
+    };
+    const duties = duty('ward', 'תורן מחלקה') + duty('er', 'תורן מיון') + duty('backup', 'כונן');
     const body = !open ? '' : (
-      (blue.length ? `<div class="line"><i class="dot blue"></i><span>${list(blue)} <small class="count">(${blue.length})</small></span></div>` : '') +
-      (orange.length ? `<div class="line"><i class="dot orange"></i><span>${list(orange)} <small class="count">(${orange.length})</small></span></div>` : '') +
-      row('תורן מחלקה', duty('ward')) + row('תורן מיון', duty('er')) + row('כונן', duty('backup'))
+      panel('blue', blue) + panel('orange', orange) + (duties ? `<div class="hduties">${duties}</div>` : '')
     ) || '<div class="line muted">אין שיבוצים להיום בגיליון.</div>';
-    return `<section class="card here">
+    return `<section class="card here ${open ? 'open' : ''}">
       <button type="button" class="here-head" data-act="here" aria-expanded="${open}"><b>מי פה היום</b><span>${open ? 'הסתרה' : 'הצגה'}</span></button>
       ${body}
     </section>`;
@@ -583,7 +591,7 @@
     const when = (d) => rel(d) || `יום ${R.DAYS[dow(d)]} ${fmtShort(d)}`;
     return `<section class="card next">
       ${duty ? `<button type="button" data-act="goto" data-date="${duty.d}"><span>התורנות הבאה</span><b>${when(duty.d)}</b><em>${esc(duty.text)}</em></button>` : ''}
-      ${vac ? `<button type="button" data-act="goto" data-date="${vac.d}"><span>החופש הבא</span><b>${when(vac.d)}</b><em>${vac.end !== vac.d ? `עד ${fmtShort(vac.end)}` : 'יום אחד'}</em></button>` : ''}
+      ${vac ? `<button type="button" class="vac" data-act="goto" data-date="${vac.d}"><span>החופש הבא</span><b>${when(vac.d)}</b><em>${vac.end !== vac.d ? `עד ${fmtShort(vac.end)}` : 'יום אחד'}</em></button>` : ''}
     </section>`;
   }
 
@@ -753,7 +761,7 @@
       <p>בוחרים שם פעם אחת, והאפליקציה תפתח תמיד על הסידור שלך.</p>
       ${body}
       <button type="button" class="secondary wide" data-act="search-me">השם שלי לא ברשימה</button>
-      <button type="button" class="link" data-act="tour">▶ איך זה עובד? סרטון של שלוש דקות</button>
+      <button type="button" class="link" data-act="tour">▶ איך זה עובד? סרטון של דקה</button>
       <button type="button" class="link" data-act="skip-me">דילוג, רק להציץ בסידור</button>
     </div>`;
   }
@@ -794,7 +802,7 @@
     const link = `${location.origin}${location.pathname}?sheet=${state.sheet}`;
     $sheet.innerHTML = `<div class="sheet">
       <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
-      <button type="button" class="tour-btn" data-act="tour"><img src="media/tour.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של שלוש דקות באפליקציה, עם הסבר בקול</small></span></button>
+      <button type="button" class="tour-btn" data-act="tour"><img src="media/tour.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של דקה באפליקציה, עם הסבר בקול</small></span></button>
       <h3>מי אני</h3>
       <button type="button" class="secondary" data-act="search-me" style="margin-top:0">${state.me ? esc(state.me) + ' · החלפה' : 'בחירת שם'}</button>
       <h3>שיתוף עם הצוות</h3>
@@ -819,7 +827,7 @@
     $sheet.innerHTML = `<div class="sheet tour">
       <h2>סרטון הדרכה <button type="button" data-act="close">סגירה</button></h2>
       <video controls playsinline preload="metadata" poster="media/tour.jpg" src="media/tour.mp4"></video>
-      <p class="fine">כשלוש דקות, עם קריינות וכתוביות. השמות והסידורים שבסרטון בדויים.</p>
+      <p class="fine">כדקה, עם קריינות וכתוביות. השמות והסידורים שבסרטון בדויים.</p>
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
