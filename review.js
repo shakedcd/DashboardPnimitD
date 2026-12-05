@@ -121,7 +121,7 @@
 
     out.push({ theme: 'ink', html: `
       <div class="emo float">🩺</div>
-      <p class="kicker">פנימית ד׳ · ${s.year}${ctx.partial ? ' · עד כה' : ''}</p>
+      <p class="kicker">פנימית ד׳ אימפריה · ${s.year}${ctx.partial ? ' · עד כה' : ''}</p>
       <h1 class="title xl">השנה ${yours}</h1>
       <p class="lead">${ctx.mine ? 'ימים, לילות, צוותים וחופשות. בואו נראה מה היה לנו.' : 'ימים, לילות, צוותים וחופשות.'}</p>
       <p class="lead dim">👩‍⚕️ 🧑‍⚕️ 👨‍⚕️</p>` });
@@ -201,7 +201,7 @@
 
     const p = s.persona;
     const share = [
-      `🩺 השנה ${ctx.mine ? 'שלי' : `של ${s.who}`} בפנימית ד׳ · ${s.year}`,
+      `🩺 השנה ${ctx.mine ? 'שלי' : `של ${s.who}`} בפנימית ד׳ אימפריה · ${s.year}`,
       `🏥 ${s.work} ימים בצוות (💙 ${s.blue} · 🧡 ${s.orange})`,
       `🌙 ${s.dutyTotal} תורנויות וכוננויות${s.weekendDuty ? `, ${s.weekendDuty} בסופ״ש` : ''}`,
       s.students ? `🎓 ${s.students} ימים עם סטודנטים` : '',

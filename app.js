@@ -284,7 +284,7 @@
       sub = `עודכן ${sameDay ? '' : `${t.getDate()}.${t.getMonth() + 1} `}${pad(t.getHours())}:${pad(t.getMinutes())}`;
     }
     return `<header class="top">
-      <h1>פנימית ד׳<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
+      <h1>פנימית ד׳ אימפריה<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
       <button class="icon-btn" data-act="search" aria-label="חיפוש שם">${ICON.search}</button>
       <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
       <button class="text-btn" data-act="settings">הגדרות</button>
@@ -663,7 +663,7 @@
     $tabs.hidden = true;
     $app.innerHTML = `<div class="setup">
       <img src="icons/icon-192.png" alt="">
-      <h1>סידור פנימית ד׳</h1>
+      <h1>סידור פנימית ד׳ אימפריה</h1>
       <p>מדביקים פעם אחת את הקישור לגיליון הסידור (זה מקבוצת הוואטסאפ), וזהו.</p>
       <form data-act="setup">
         <input class="field" name="link" inputmode="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…" required>
@@ -752,7 +752,7 @@
   const reviewYear = () => { const d = new Date(); return d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear(); };
   function reviewCard(who) {
     return `<button type="button" class="wrap-card" data-act="review" data-p="${esc(who)}">
-        <span class="e">🩺</span><span><b>${who === state.me ? 'השנה שלך' : `השנה של ${esc(who)}`} בפנימית ד׳</b><small>סיכום ${reviewYear()} · ימים, תורנויות, שותפים וחופשות</small></span><span class="go">‹</span>
+        <span class="e">🩺</span><span><b>${who === state.me ? 'השנה שלך' : `השנה של ${esc(who)}`} בפנימית ד׳ אימפריה</b><small>סיכום ${reviewYear()} · ימים, תורנויות, שותפים וחופשות</small></span><span class="go">‹</span>
       </button>`;
   }
   let storyHtml = '', storySlides = [];
@@ -915,7 +915,7 @@
     else if (act === 'share') {
       const url = el.dataset.link;
       const done = () => { el.textContent = 'הקישור הועתק ✓'; };
-      if (navigator.share) navigator.share({ title: 'סידור פנימית ד׳', url }).catch(() => {});
+      if (navigator.share) navigator.share({ title: 'סידור פנימית ד׳ אימפריה', url }).catch(() => {});
       else if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt('הקישור:', url));
       else prompt('הקישור:', url);
     }
