@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '34';
+  const VERSION = '35';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -696,8 +696,14 @@
     if (month) {
       const runs = vacationRuns(dates);
       if (runs.length) {
-        h += `<section class="card"><h2>מי בחופש החודש</h2><ul class="hols plain">${runs.map((r) => `<li class="${r.person === who ? 'mine' : ''}"><b>${fmtRange(r.start, r.end)}</b>
-          <button type="button" data-act="person" data-p="${esc(r.person)}">${nm(r.person)}</button>${r.kind === 'reserve' ? ' <span class="tag reserve">מילואים</span>' : ''}</li>`).join('')}</ul></section>`;
+        // One row per doctor, with all of their dates, so nobody appears several times in the list.
+        const by = new Map();
+        for (const r of runs) { if (!by.has(r.person)) by.set(r.person, []); by.get(r.person).push(r); }
+        const people = [...by.entries()].sort((x, y) => (y[0] === who) - (x[0] === who));
+        h += `<section class="card"><h2>מי בחופש החודש <span class="count">${people.length}</span></h2><ul class="vacs">${people.map(([p, rs]) => `<li class="${p === who ? 'mine' : ''}">
+          <button type="button" data-act="person" data-p="${esc(p)}">${nm(p)}</button>
+          <span>${rs.map((r) => `<em class="${r.kind === 'reserve' ? 'res' : ''}">${fmtRange(r.start, r.end)}${r.kind === 'reserve' ? ' מילואים' : ''}</em>`).join('')}</span></li>`).join('')}</ul>
+          <p class="fine">לפי מה שכתוב בגיליון. לחיצה על שם פותחת את הסידור שלו.</p></section>`;
       }
     }
     // In a month the calendar already shows plain team days, so the list keeps only what needs words.
