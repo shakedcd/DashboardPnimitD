@@ -6,6 +6,8 @@
   const $app = document.getElementById('app');
   const $tabs = document.getElementById('tabs');
   const $sheet = document.getElementById('sheet');
+  const $story = document.getElementById('story');
+  const V = window.Review;
 
   /* ---------- small helpers ---------- */
   const LS = {
@@ -80,6 +82,7 @@
     months: {},
     error: null,
     busy: 0,
+    review: null, // { who, year, i } while the year-in-review story is open
   };
   let derived = null;
   const inflight = {};
@@ -493,12 +496,7 @@
     const today = todayIso();
     const sub = [rel(date), holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
     ensure([ymOf(weekStart(date)), ymOf(addDays(weekStart(date), 6))]);
-    let thin = '';
-    if (day) {
-      const st = staffing(day);
-      if (st.thin) thin = `<div class="banner thin">צוות מצומצם: ${st.total} בצוותים, בדרך כלל ${st.usual}.</div>`;
-    }
-    return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) + thin +
+    return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) +
       (day ? dayBody(day) : placeholder(ymOf(date)));
   }
 
@@ -535,7 +533,6 @@
       const duty = [...day.ward, ...day.er.map((x) => `${x} (מיון)`), ...day.backup.map((x) => `${x} (כונן)`)];
       const hol = [holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ');
       const st = staffing(day);
-      if (st.thin) mineTag = `<span class="tag thin">צוות מצומצם · ${st.total}/${st.usual}</span>${mineTag}`;
       const away = [...new Set(awayOn(day).map((a) => a.person))];
       h += `<button type="button" class="card wday ${restCls(date)} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
         <div class="head"><b>יום ${R.DAYS[dow(date)]}</b><span>${fmtShort(date)}${hol ? ` · ${esc(hol)}` : ''}</span><span class="today badges">${mineTag}</span></div>
@@ -583,6 +580,10 @@
       ensure([ymOf(today)]);
       return h + '<div class="card empty">בוחרים שם מהרשימה כדי לראות את הסידור האישי.<br>אחרי לחיצה על "זה אני" השם יסומן בכל המסכים.</div>';
     }
+    const ry = reviewYear();
+    h += `<button type="button" class="wrap-card" data-act="review" data-p="${esc(who)}">
+        <span class="e">🩺</span><span><b>${who === state.me ? 'השנה שלך' : `השנה של ${esc(who)}`} בפנימית ד׳</b><small>סיכום ${ry} · ימים, תורנויות, שותפים וחופשות</small></span><span class="go">‹</span>
+      </button>`;
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
       datebar(title, sub, false);
 
@@ -743,8 +744,69 @@
   }
   const closeSettings = () => { if ($sheet.open) $sheet.close(); };
 
+  /* ---------- year in review ---------- */
+  // In January and February people still want to look back at the year that just ended.
+  const reviewYear = () => { const d = new Date(); return d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear(); };
+  let storyHtml = '', storySlides = [];
+  function renderStory() {
+    const rv = state.review;
+    document.documentElement.classList.toggle('story-open', !!rv);
+    if (!rv) { $story.hidden = true; storyHtml = ''; $story.innerHTML = ''; return; }
+    const yms = Array.from({ length: 12 }, (_, i) => `${rv.year}-${pad(i + 1)}`);
+    ensure(yms);
+    const waiting = yms.filter((ym) => monthState(ym) === 'loading').length;
+    let theme, body, bars = '';
+    if (waiting) {
+      theme = 'ink';
+      body = `<div class="emo float">🩺</div><h1 class="title">אוספים את השנה…</h1><p class="lead">${12 - waiting} מתוך 12 חודשים</p>`;
+      storySlides = [];
+    } else {
+      const { roster } = derive();
+      const days = yms.flatMap((ym) => (state.months[ym] ? state.months[ym].days : []));
+      const st = V.stats(days, roster, rv.who, rv.year, R, H);
+      storySlides = V.slides(st, { mine: rv.who === state.me, esc, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange, partial: rv.year === new Date().getFullYear() && new Date().getMonth() < 11 });
+      rv.i = Math.max(0, Math.min(rv.i, storySlides.length - 1));
+      theme = storySlides[rv.i].theme;
+      body = storySlides[rv.i].html;
+      bars = storySlides.map((_, i) => `<i class="${i < rv.i ? 'done' : i === rv.i ? 'cur' : ''}"></i>`).join('');
+    }
+    const html = `<div class="story t-${theme}">
+      <div class="bars">${bars}</div>
+      <button type="button" class="x" data-act="review-close" aria-label="סגירה">✕</button>
+      <div class="zones"><button type="button" data-act="review-prev" aria-label="הקודם"></button><button type="button" data-act="review-next" aria-label="הבא"></button></div>
+      <div class="slide">${body}</div>
+      ${storySlides.length && rv.i < storySlides.length - 1 ? '<p class="tap">הקשה להמשך</p>' : ''}
+    </div>`;
+    $story.hidden = false;
+    if (html === storyHtml) return; // data refreshed in the background, nothing new to draw
+    storyHtml = html;
+    $story.innerHTML = html;
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $story.querySelectorAll('[data-count]').forEach((el) => {
+      const target = +el.dataset.count;
+      if (still || !target) return;
+      const t0 = performance.now();
+      const tick = (t) => {
+        const k = Math.min(1, (t - t0) / 900);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - k, 3)));
+        if (k < 1 && el.isConnected) requestAnimationFrame(tick);
+      };
+      el.textContent = '0';
+      requestAnimationFrame(tick);
+    });
+  }
+  function reviewStep(n) {
+    const rv = state.review;
+    if (!rv || !storySlides.length) return;
+    const i = rv.i + n;
+    if (i >= storySlides.length) return;
+    rv.i = Math.max(0, i);
+    renderStory();
+  }
+
   /* ---------- render ---------- */
   function render() {
+    renderStory();
     if (!state.sheet) { renderSetup(); return; }
     if (!state.me && !LS.get('rota:skipme')) { renderWho(); return; }
     $tabs.hidden = false;
@@ -793,7 +855,16 @@
     if (!el) return;
     const act = el.dataset.act;
     if (act === 'step' || act === 'goto' || act === 'person') flushViewed();
-    if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; render(); }
+    if (act === 'review') { state.review = { who: el.dataset.p, year: reviewYear(), i: 0 }; render(); }
+    else if (act === 'review-close') { state.review = null; render(); }
+    else if (act === 'review-next') { reviewStep(1); }
+    else if (act === 'review-prev') { reviewStep(-1); }
+    else if (act === 'review-share') {
+      const text = el.dataset.text;
+      if (navigator.share) navigator.share({ text }).catch(() => {});
+      else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    }
+    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; render(); }
     else if (act === 'search') { openPicker('view'); }
     else if (act === 'search-me') { openPicker('me'); }
     else if (act === 'pick-name') {
@@ -850,6 +921,12 @@
 
   document.addEventListener('input', (e) => { if (e.target.id === 'pick-q') filterPicker(e.target.value); });
   document.addEventListener('keydown', (e) => {
+    if (state.review) {
+      if (e.key === 'Escape') { state.review = null; render(); }
+      else if (e.key === 'ArrowLeft' || e.key === ' ') reviewStep(1);
+      else if (e.key === 'ArrowRight') reviewStep(-1);
+      return;
+    }
     if (e.key !== 'Enter' || e.target.id !== 'pick-q') return;
     const first = [...$sheet.querySelectorAll('.names button')].find((b) => !b.hidden) || $sheet.querySelector('#pick-typed:not([hidden])');
     if (first) first.click();
@@ -872,7 +949,7 @@
   let touch = null;
   $app.addEventListener('touchstart', (e) => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
   $app.addEventListener('touchend', (e) => {
-    if (!touch || !state.sheet) return;
+    if (!touch || !state.sheet || state.review) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
     touch = null;
