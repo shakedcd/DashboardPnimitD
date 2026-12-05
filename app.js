@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '21';
+  const VERSION = '22';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -109,7 +109,28 @@
   }
 
   /* ---------- data ---------- */
-  function jsonp(ym) {
+  // At most four requests at a time: a year in review asks for twelve months at once, and on a slow
+  // phone connection that many together used to time out and show a false "cannot connect" message.
+  let active = 0;
+  const waiting = [];
+  function slot() {
+    if (active < 4) { active++; return Promise.resolve(); }
+    return new Promise((go) => waiting.push(go));
+  }
+  function release() {
+    const next = waiting.shift();
+    if (next) next(); else active--;
+  }
+  /** One month from the sheet, with a second try when the network hiccups. */
+  function fetchMonth(ym) {
+    const once = () => slot().then(() => jsonpOnce(ym)).then((t) => { release(); return t; }, (e) => { release(); throw e; });
+    return once().catch((e) => {
+      if (e.message !== 'net') throw e;
+      return new Promise((r) => setTimeout(r, 1200)).then(once);
+    });
+  }
+
+  function jsonpOnce(ym) {
     return new Promise((resolve, reject) => {
       const cb = `__rota${Date.now()}_${seq++}`;
       const s = document.createElement('script');
@@ -121,7 +142,7 @@
       window[cb] = (o) => (o && o.status === 'ok' && o.table ? fin(resolve, Object.assign(o.table, { sig: o.sig })) : fin(reject, new Error('bad')));
       s.onerror = () => fin(reject, new Error(navigator.onLine === false ? 'offline' : 'net'));
       s.onload = () => setTimeout(() => fin(reject, new Error('private')), 0);
-      const timer = setTimeout(() => fin(reject, new Error('net')), 15000);
+      const timer = setTimeout(() => fin(reject, new Error('net')), 25000);
       s.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.sheet)}/gviz/tq` +
         `?tqx=out:json;responseHandler:${cb}&headers=0&sheet=${encodeURIComponent(R.tabName(ym))}`;
       document.head.appendChild(s);
@@ -134,7 +155,7 @@
     if (!force && failed[ym] && Date.now() - failed[ym] < 30e3) return Promise.resolve();
     if (inflight[ym]) return inflight[ym];
     state.busy++;
-    inflight[ym] = jsonp(ym)
+    inflight[ym] = fetchMonth(ym)
       .then((table) => {
         const parsed = R.parseMonth(R.gvizToRows(table), ym);
         state.months[ym] = { days: parsed.days, at: Date.now() };
@@ -151,7 +172,13 @@
         state.error = null;
         derived = null;
       })
-      .catch((e) => { failed[ym] = Date.now(); state.error = e.message || 'net'; })
+      .catch((e) => {
+        failed[ym] = Date.now();
+        const known = ['private', 'bad', 'offline', 'net'].includes(e.message);
+        if (!known) console.error(e); // a bug in reading the sheet, not a connection problem
+        // A month that is already on the phone stays usable, so a passing network failure is not announced for it.
+        if (e.message !== 'net' || !state.months[ym]) state.error = known ? e.message : 'read';
+      })
       .finally(() => { delete inflight[ym]; state.busy--; render(); });
     return inflight[ym];
   }
@@ -332,7 +359,8 @@
       private: 'אין גישה לגיליון. צריך שהשיתוף שלו יהיה "כל מי שיש לו את הקישור".',
       bad: 'הגיליון לא נמצא. כדאי לבדוק את הקישור בהגדרות.',
       offline: 'אין חיבור לאינטרנט.',
-      net: 'לא הצלחתי להתחבר לגיליון.',
+      net: 'לא הצלחתי להתחבר לגיליון. כדאי לבדוק את החיבור וללחוץ על רענון.',
+      read: 'הגיליון נטען, אבל לא הצלחתי לקרוא אותו. כדאי לעדכן את מי שבנה את האפליקציה.',
     }[state.error] || 'לא הצלחתי להתחבר לגיליון.';
     return `<div class="banner">${msg}${hasData ? ' מוצג הסידור האחרון שנשמר.' : ''}</div>`;
   }
