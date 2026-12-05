@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '38';
+  const VERSION = '39';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -627,13 +627,16 @@
         const rowOf = ({ d, day }) => `<button type="button" class="${d === today ? 'now' : ''} ${restCls(d)}" data-act="goto" data-date="${d}">
             <b>${dayNum(d)}<small>${R.DAYS[dow(d)]}</small></b>
             <span class="dps">${pill('ward', 'מחלקה', cellOf(day.ward))}${pill('er', 'מיון', cellOf(day.er))}${pill('backup', 'כונן', cellOf(day.backup))}</span></button>`;
-        // Split into weeks so the eye gets a rest; days that already passed are folded away.
-        const weeks = (list) => { let out = '', wk = ''; for (const x of list) { const w = weekStart(x.d); if (w !== wk) { wk = w; out += `<div class="wk">${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > dates[dates.length - 1] ? dates[dates.length - 1] : addDays(w, 6))}</div>`; } out += rowOf(x); } return out; };
-        const past = drows.filter((x) => x.d < today), next = drows.filter((x) => x.d >= today);
-        h += `<section class="card"><h2>מי בתורנות החודש</h2><div class="duties">
-          ${next.length ? weeks(next) : '<p class="fine">אין עוד תורנויות החודש.</p>'}
-          ${past.length ? `<details><summary>ימים שעברו (${past.length})</summary>${weeks(past)}</details>` : ''}
-        </div></section>`;
+        // One collapsible block per week; only the week of the chosen day starts open.
+        const openWk = weekStart(ymOf(state.date) === ym ? state.date : today);
+        const groups = new Map();
+        for (const x of drows) { const w = weekStart(x.d); if (!groups.has(w)) groups.set(w, []); groups.get(w).push(x); }
+        const last = dates[dates.length - 1];
+        h += `<section class="card"><h2>מי בתורנות החודש</h2><div class="duties">${[...groups.entries()].map(([w, list]) => {
+          const mine = who ? list.filter((x) => [...x.day.ward, ...x.day.er, ...x.day.backup].some((raw) => R.people(raw, ro).some((m) => m.person === who))).length : 0;
+          const label = w <= today && today <= addDays(w, 6) ? 'השבוע · ' : '';
+          return `<details ${w === openWk ? 'open' : ''}><summary><span>${label}${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > last ? last : addDays(w, 6))}</span>${mine ? `<em>${mine === 1 ? 'תורנות שלך' : `${mine} תורנויות שלך`}</em>` : ''}<i>▾</i></summary>${list.map(rowOf).join('')}</details>`;
+        }).join('')}</div></section>`;
       }
     return h;
   }

@@ -526,6 +526,13 @@ body { background: linear-gradient(180deg, var(--bg) 0, var(--bg2) 45%, var(--bg
 .duties .dp.er small { color: var(--red); }
 .duties .dp.backup small { color: var(--violet); }
 .duties mark { background: var(--me); color: inherit; border-radius: 6px; padding: 0 4px; font-weight: 800; }
-.duties details { margin-top: 10px; }
-.duties summary { cursor: pointer; font-size: 14px; font-weight: 650; color: var(--accent); padding: 6px 2px; }
-.duties details[open] summary { margin-bottom: 8px; }
+.duties details { border-top: 1px solid var(--line); }
+.duties details:first-child { border-top: 0; }
+.duties summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 13px 4px; font-size: 16px; font-weight: 750; }
+.duties summary::-webkit-details-marker { display: none; }
+.duties summary span { flex: 1; }
+.duties summary em { font-style: normal; font-size: 12px; font-weight: 750; padding: 2px 9px; border-radius: 999px; background: var(--me); }
+.duties summary i { font-style: normal; color: var(--accent); font-size: 18px; transition: transform .15s; }
+.duties details[open] summary i { transform: rotate(180deg); }
+.duties details[open] summary { color: var(--accent); padding-bottom: 9px; }
+.duties details[open] { padding-bottom: 6px; }
