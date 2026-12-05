@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '41';
+  const VERSION = '42';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -446,7 +446,7 @@
   }
 
   /** "Who is here today": both teams and the on-call doctors, folded open or shut by the person. */
-  function hereCard(day) {
+  function hereCard(day, label) {
     const { roster } = derive();
     const open = LS.get('rota:here') !== 0;
     const me = state.me;
@@ -472,9 +472,9 @@
     const duties = duty('ward', 'תורן מחלקה') + duty('er', 'תורן מיון') + duty('backup', 'כונן');
     const body = !open ? '' : (
       panel('blue', blue) + panel('orange', orange) + (duties ? `<div class="hduties">${duties}</div>` : '')
-    ) || '<div class="line muted">אין שיבוצים להיום בגיליון.</div>';
+    ) || '<div class="line muted">אין שיבוצים ליום הזה בגיליון.</div>';
     return `<section class="card here ${open ? 'open' : ''}">
-      <button type="button" class="here-head" data-act="here" aria-expanded="${open}"><b>מי פה היום</b><span>${open ? 'הסתרה' : 'הצגה'}</span></button>
+      <button type="button" class="here-head" data-act="here" aria-expanded="${open}"><b>${esc(label || 'מי פה היום')}</b><span>${open ? 'הסתרה' : 'הצגה'}</span></button>
       ${body}
     </section>`;
   }
@@ -706,7 +706,21 @@
     // What is happening today comes first, whatever week or month is being browsed below.
     ensure([ymOf(today)]);
     const todayDay = byDate.get(today);
-    if (todayDay) h += `<div data-act="goto" data-date="${today}" class="tap">${myCard(todayDay, who, `היום · יום ${R.DAYS[dow(today)]} ${fmtShort(today)}`)}</div>` + hereCard(todayDay);
+    // The top card starts on today; the arrows on it step to tomorrow, the day after, and back.
+    const peek = state.peek || today;
+    ensure([ymOf(peek)]);
+    const peekDay = peek === today ? todayDay : byDate.get(peek);
+    const relName = rel(peek) || `יום ${R.DAYS[dow(peek)]}`;
+    const peekTitle = `${rel(peek) ? `${rel(peek)} · יום ${R.DAYS[dow(peek)]}` : `יום ${R.DAYS[dow(peek)]}`} ${fmtShort(peek)}`;
+    if (todayDay || peekDay) {
+      h += `<div class="peek">
+        <button type="button" class="pk prev" data-act="peek" data-d="-1" aria-label="היום הקודם">›</button>
+        <button type="button" class="pk next" data-act="peek" data-d="1" aria-label="היום הבא">‹</button>
+        ${peekDay ? `<div data-act="goto" data-date="${peek}" class="tap">${myCard(peekDay, who, peekTitle)}</div>`
+          : `<section class="card mine-card"><h2>${esc(peekTitle)}</h2><div class="big">אין נתונים ליום הזה</div></section>`}
+        ${peek !== today ? '<button type="button" class="pk-back" data-act="peek" data-d="0">חזרה להיום</button>' : ''}
+      </div>` + (peekDay ? hereCard(peekDay, peek === today ? 'מי פה היום' : `${peek < today ? 'מי היה פה' : 'מי פה'} ${rel(peek) || `ביום ${R.DAYS[dow(peek)]}`}`) : '');
+    }
     if (who === state.me) h += changeBanner('') + nextUp() + installHint();
     h += reviewCard(who);
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
@@ -1059,6 +1073,7 @@
     else if (act === 'refresh') { refreshVisible(true); }
     else if (act === 'settings') { openSettings(); }
     else if (act === 'tour') { openTour(); }
+    else if (act === 'peek') { const d = +el.dataset.d; state.peek = d ? addDays(state.peek || todayIso(), d) : null; if (state.peek === todayIso()) state.peek = null; render(); }
     else if (act === 'names-toggle') { const box = el.closest('.combo'); box.dataset.all = box.dataset.all === '1' ? '0' : '1'; filterPicker(box.querySelector('#pick-q')); }
     else if (act === 'close') { closeSettings(); }
     else if (act === 'open-sheet') { window.open(`https://docs.google.com/spreadsheets/d/${state.sheet}/edit`, '_blank', 'noopener'); }
@@ -1132,7 +1147,7 @@
     if (!state.sheet) return;
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
       track('כניסה');
-      state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.person = state.me; state.filter = 'all'; derived = null;
+      state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.peek = null; state.person = state.me; state.filter = 'all'; derived = null;
     }
     refreshVisible(Date.now() - hiddenAt > 60e3);
   });
