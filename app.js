@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '14';
+  const VERSION = '15';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -251,7 +251,9 @@
     }
     return runs.sort((a, b) => a.start.localeCompare(b.start) || a.person.localeCompare(b.person, 'he'));
   }
-  const fmtRange = (a, b) => (a === b ? fmtShort(a) : monNum(a) === monNum(b) ? `${dayNum(a)}–${fmtShort(b)}` : `${fmtShort(a)}–${fmtShort(b)}`);
+  // Both dates are written in full and wrapped in left-to-right marks. Without them Hebrew layout
+  // flips the two ends, and "9–17.10" shows up as "17.10–9".
+  const fmtRange = (a, b) => (a === b ? fmtShort(a) : `\u2066${fmtShort(a)}\u2060–\u2060${fmtShort(b)}\u2069`);
 
   const viewedChanges = new Set();
   function flushViewed() {
@@ -451,7 +453,7 @@
       else runs.push({ name: hol.name, start: d, end: d, off: hol.off });
     }
     if (!runs.length) return '';
-    return `<ul class="hols">${runs.map((r) => `<li><b>${r.start === r.end ? fmtShort(r.start) : `${dayNum(r.start)}–${fmtShort(r.end)}`}</b>${esc(r.name)}${r.off ? ' <span class="tag">שבתון</span>' : ''}</li>`).join('')}</ul>`;
+    return `<ul class="hols">${runs.map((r) => `<li><b>${fmtRange(r.start, r.end)}</b>${esc(r.name)}${r.off ? ' <span class="tag">שבתון</span>' : ''}</li>`).join('')}</ul>`;
   }
 
   function changeBanner(date) {
@@ -521,7 +523,7 @@
       const n = esc(m.person || m.name);
       return me && m.person === me ? `<mark>${n}</mark>` : n;
     }).join(', ');
-    let h = top() + datebar(`${fmtShort(dates[0])} – ${fmtShort(dates[6])}`, sub, false) +
+    let h = top() + datebar(fmtRange(dates[0], dates[6]), sub, false) +
       seg([0, 1].map((n) => ({ label: ['השבוע', 'שבוע הבא'][n], on: diff === n, attrs: `data-act="goto" data-date="${addDays(today, 7 * n)}" data-keep="1"` })));
     let any = false;
     for (const date of dates) {
@@ -565,7 +567,7 @@
       const start = weekStart(state.date);
       dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
       const diff = Math.round((D(start) - D(weekStart(today))) / (7 * 864e5));
-      title = `${fmtShort(dates[0])} – ${fmtShort(dates[6])}`;
+      title = fmtRange(dates[0], dates[6]);
       sub = { '-1': 'שבוע שעבר', 0: 'השבוע', 1: 'שבוע הבא' }[diff] || '';
     } else {
       const ym = ymOf(state.date);
