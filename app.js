@@ -167,7 +167,18 @@
       }
       for (const it of R.dayItems(d, roster)) it.people.forEach((p) => recent.add(p));
     }
-    derived = { byDate, roster, recent, changes: checkChanges(byDate, roster) };
+    // Usual number of people on the two sides, separately for weekdays and Fridays.
+    const totals = { week: [], fri: [] };
+    for (const d of days) {
+      const n = R.people(d.blue, roster).length + R.people(d.orange, roster).length;
+      if (!n) continue;
+      if (dow(d.date) === 5) totals.fri.push(n);
+      else if (!H.rest(d.date)) totals.week.push(n);
+    }
+    const median = (a) => (a.length >= 5 ? a.sort((x, y) => x - y)[Math.floor(a.length / 2)] : 0);
+    const usual = { week: median(totals.week), fri: median(totals.fri) };
+    derived = { byDate, roster, recent, usual, changes: null };
+    derived.changes = checkChanges(byDate, roster);
     return derived;
   }
 
@@ -194,6 +205,49 @@
     if (dirty) { LS.set(seenKey, seen); LS.set(chgKey, chg); }
     return chg;
   }
+  /** Head-count of a day against the usual: { blue, orange, total, usual, thin }. */
+  function staffing(day) {
+    const { roster, usual } = derive();
+    const blue = R.people(day.blue, roster).length, orange = R.people(day.orange, roster).length;
+    const total = blue + orange;
+    const wd = dow(day.date);
+    // Holidays and their eves run on a planned reduced team, so they are not flagged.
+    const base = H.of(day.date) ? 0 : wd === 5 ? usual.fri : H.rest(day.date) ? 0 : usual.week;
+    const thin = !!base && total > 0 && total <= base - 2 && total < base * 0.85;
+    return { blue, orange, total, usual: base, thin };
+  }
+  /** People away on a day: [{ person, kind }] for vacation, sick leave and reserve duty. */
+  function awayOn(day) {
+    const { roster } = derive();
+    const out = [];
+    for (const it of R.dayItems(day, roster)) if (OFF.includes(it.kind)) it.people.forEach((p) => out.push({ person: p, kind: it.kind }));
+    return out;
+  }
+  /** Vacation and reserve-duty stretches per person inside a list of dates. */
+  function vacationRuns(dates) {
+    const { byDate } = derive();
+    const runs = [];
+    const open = new Map();
+    for (const d of dates) {
+      const day = byDate.get(d);
+      if (!day) continue;
+      for (const a of awayOn(day)) {
+        if (a.kind === 'sick') continue;
+        const key = `${a.person}|${a.kind}`;
+        const run = open.get(key);
+        let joins = false;
+        if (run) { // weekends and holidays in the middle do not break a vacation
+          joins = true;
+          for (let x = addDays(run.end, 1); x < d; x = addDays(x, 1)) if (!H.rest(x)) { joins = false; break; }
+        }
+        if (joins) run.end = d;
+        else { const r = { person: a.person, kind: a.kind, start: d, end: d }; runs.push(r); open.set(key, r); }
+      }
+    }
+    return runs.sort((a, b) => a.start.localeCompare(b.start) || a.person.localeCompare(b.person, 'he'));
+  }
+  const fmtRange = (a, b) => (a === b ? fmtShort(a) : monNum(a) === monNum(b) ? `${dayNum(a)}–${fmtShort(b)}` : `${fmtShort(a)}–${fmtShort(b)}`);
+
   const viewedChanges = new Set();
   function flushViewed() {
     if (!viewedChanges.size || !state.me) return;
@@ -213,6 +267,7 @@
   /* ---------- shared pieces ---------- */
   const ICON = {
     refresh: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.900M20 4v5h-5"/></svg>',
+    search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg>',
   };
 
@@ -226,6 +281,7 @@
     }
     return `<header class="top">
       <h1>פנימית ד׳<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
+      <button class="icon-btn" data-act="search" aria-label="חיפוש שם">${ICON.search}</button>
       <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
       <button class="text-btn" data-act="settings">הגדרות</button>
     </header>${banner()}`;
@@ -436,7 +492,12 @@
     const today = todayIso();
     const sub = [rel(date), holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
     ensure([ymOf(weekStart(date)), ymOf(addDays(weekStart(date), 6))]);
-    return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) +
+    let thin = '';
+    if (day) {
+      const st = staffing(day);
+      if (st.thin) thin = `<div class="banner thin">צוות מצומצם: ${st.total} בצוותים, בדרך כלל ${st.usual}.</div>`;
+    }
+    return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) + thin +
       (day ? dayBody(day) : placeholder(ymOf(date)));
   }
 
@@ -472,10 +533,14 @@
       }
       const duty = [...day.ward, ...day.er.map((x) => `${x} (מיון)`), ...day.backup.map((x) => `${x} (כונן)`)];
       const hol = [holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ');
+      const st = staffing(day);
+      if (st.thin) mineTag = `<span class="tag thin">צוות מצומצם · ${st.total}/${st.usual}</span>${mineTag}`;
+      const away = [...new Set(awayOn(day).map((a) => a.person))];
       h += `<button type="button" class="card wday ${restCls(date)} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
         <div class="head"><b>יום ${R.DAYS[dow(date)]}</b><span>${fmtShort(date)}${hol ? ` · ${esc(hol)}` : ''}</span><span class="today badges">${mineTag}</span></div>
-        ${day.blue ? `<div class="line"><i class="dot blue"></i><span>${names(day.blue)}</span></div>` : ''}
-        ${day.orange ? `<div class="line"><i class="dot orange"></i><span>${names(day.orange)}</span></div>` : ''}
+        ${day.blue ? `<div class="line"><i class="dot blue"></i><span>${names(day.blue)} <small class="count">(${st.blue})</small></span></div>` : ''}
+        ${day.orange ? `<div class="line"><i class="dot orange"></i><span>${names(day.orange)} <small class="count">(${st.orange})</small></span></div>` : ''}
+        ${away.length ? `<div class="line"><span class="lbl">חסרים</span><span class="muted">${away.map((n) => (me && n === me ? `<mark>${esc(n)}</mark>` : esc(n))).join(', ')}</span></div>` : ''}
         ${duty.length ? `<div class="line"><span class="lbl">תורנים</span><span>${duty.map((raw) => {
           const t = esc(raw);
           return me && R.people(raw, roster).some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
@@ -487,17 +552,6 @@
   }
 
   /* ---------- personal view ---------- */
-  function personOptions(selected) {
-    const { roster, recent } = derive();
-    const opt = (n) => `<option value="${esc(n)}" ${n === selected ? 'selected' : ''}>${esc(n)}</option>`;
-    const now = roster.names.filter((n) => recent.has(n) || n === selected || n === state.me);
-    const old = roster.names.filter((n) => !now.includes(n));
-    return `<option value="" ${selected ? '' : 'selected'} disabled>בחירת שם…</option>
-      ${now.map(opt).join('')}
-      ${old.length ? `<optgroup label="לא בסידור הנוכחי">${old.map(opt).join('')}</optgroup>` : ''}
-      <option value="__other">שם אחר…</option>`;
-  }
-
   function renderMe() {
     const { byDate, roster } = derive();
     const who = state.person || state.me;
@@ -519,7 +573,7 @@
     ensure([...new Set(dates.map(ymOf))]);
 
     let h = top() + `<div class="who">
-        <select data-act="choose" aria-label="בחירת שם">${personOptions(who)}</select>
+        <button type="button" class="who-name" data-act="search">${who ? esc(who) : 'בחירת שם…'}<small>${ICON.search}</small></button>
         ${!who ? '' : state.me && who !== state.me
           ? '<button type="button" data-act="back-me">חזרה אליי</button>'
           : `<button type="button" data-act="setme" class="${who === state.me ? 'on' : ''}">${who === state.me ? '★ זה אני' : 'זה אני'}</button>`}
@@ -556,6 +610,13 @@
         ${holidayList(dates)}
       </section>`;
     }
+    if (month) {
+      const runs = vacationRuns(dates);
+      if (runs.length) {
+        h += `<section class="card"><h2>מי בחופש החודש</h2><ul class="hols plain">${runs.map((r) => `<li class="${r.person === who ? 'mine' : ''}"><b>${fmtRange(r.start, r.end)}</b>
+          <button type="button" data-act="person" data-p="${esc(r.person)}">${esc(r.person)}</button>${r.kind === 'reserve' ? ' <span class="tag reserve">מילואים</span>' : ''}</li>`).join('')}</ul></section>`;
+      }
+    }
     // In a month the calendar already shows plain team days, so the list keeps only what needs words.
     const notable = (r) => r.pd && (r.pd.oncall.length > 0 || r.pd.items.length > 0);
     const shown = state.filter !== 'all' ? rows.filter(has[state.filter]) : month ? rows.filter(notable) : rows;
@@ -571,6 +632,10 @@
           texts += `<div class="txt">${esc(i.text)}</div>`;
         });
         if (pd.mates.length) withLine = `<div class="with">עם ${esc(pd.mates.map((m) => m.person || m.name).join(', '))}</div>`;
+        if (pd.items.some((i) => i.kind === 'vacation')) {
+          const also = [...new Set(awayOn(day).filter((x) => x.kind === 'vacation' && x.person !== who).map((x) => x.person))];
+          if (also.length) withLine += `<div class="with">גם בחופש: ${esc(also.join(', '))}</div>`;
+        }
       }
       const off = !pd || pd.empty;
       const hol = holiday(day, date);
@@ -616,9 +681,43 @@
       <h1>מי את/ה?</h1>
       <p>בוחרים שם פעם אחת, והאפליקציה תפתח תמיד על הסידור שלך.</p>
       ${body}
-      <button type="button" class="secondary wide" data-act="i-am" data-p="__other">השם שלי לא ברשימה</button>
+      <button type="button" class="secondary wide" data-act="search-me">השם שלי לא ברשימה</button>
       <button type="button" class="link" data-act="skip-me">דילוג, רק להציץ בסידור</button>
     </div>`;
+  }
+
+  /** Search sheet. mode 'view' opens that person's schedule, mode 'me' also saves the name as mine. */
+  function openPicker(mode) {
+    const { roster, recent } = derive();
+    const now = roster.names.filter((n) => recent.has(n));
+    const old = roster.names.filter((n) => !recent.has(n));
+    const btn = (n, cls) => `<button type="button" class="${cls}" data-act="pick-name" data-p="${esc(n)}">${esc(n)}</button>`;
+    $sheet.dataset.mode = mode;
+    $sheet.innerHTML = `<div class="sheet picker">
+      <h2>${mode === 'me' ? 'מי את/ה?' : 'חיפוש שם'} <button type="button" data-act="close">סגירה</button></h2>
+      <input class="field search" id="pick-q" type="search" placeholder="מקלידים שם…" autocomplete="off" autocapitalize="off" enterkeyhint="search">
+      <div class="names">${now.map((n) => btn(n, '')).join('')}${old.map((n) => btn(n, 'old')).join('')}</div>
+      <button type="button" class="secondary" id="pick-typed" data-act="pick-name" hidden></button>
+      <p class="fine" id="pick-none" hidden>אין שם כזה בסידור.</p>
+    </div>`;
+    if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
+  }
+  function filterPicker(q) {
+    q = q.trim();
+    let hits = 0, exact = false;
+    $sheet.querySelectorAll('.names button').forEach((b) => {
+      const n = b.dataset.p;
+      const hit = !q || n.includes(q);
+      b.hidden = !hit;
+      if (hit) hits++;
+      if (n === q) exact = true;
+    });
+    const typed = $sheet.querySelector('#pick-typed');
+    typed.hidden = !q || hits > 0;
+    typed.dataset.p = q;
+    typed.textContent = `להשתמש בשם "${q}" כפי שהוא`;
+    $sheet.querySelector('#pick-none').hidden = hits > 0 || !q;
+    void exact;
   }
 
   function openSettings() {
@@ -626,7 +725,7 @@
     $sheet.innerHTML = `<div class="sheet">
       <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
       <h3>מי אני</h3>
-      <select data-act="me-select">${personOptions(state.me)}</select>
+      <button type="button" class="secondary" data-act="search-me" style="margin-top:0">${state.me ? esc(state.me) + ' · החלפה' : 'בחירת שם'}</button>
       <h3>שיתוף עם הצוות</h3>
       <button type="button" class="secondary" data-act="share" data-link="${esc(link)}">שיתוף קישור לאפליקציה</button>
       <h3>הוספה למסך הבית</h3>
@@ -658,15 +757,6 @@
     state.me = name || null;
     if (state.me) LS.set('rota:me', state.me); else LS.del('rota:me');
     derived = null;
-  }
-
-  function pickName(value, then) {
-    if (value === '__other') {
-      const typed = (prompt('השם כפי שהוא מופיע בסידור:') || '').trim();
-      if (!typed) { render(); return; }
-      value = typed;
-    }
-    then(value);
   }
 
   function refreshVisible(force) {
@@ -702,7 +792,16 @@
     if (!el) return;
     const act = el.dataset.act;
     if (act === 'step' || act === 'goto' || act === 'person') flushViewed();
-    if (act === 'i-am') { pickName(el.dataset.p, (v) => { setMe(v); state.person = v; render(); }); }
+    if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; render(); }
+    else if (act === 'search') { openPicker('view'); }
+    else if (act === 'search-me') { openPicker('me'); }
+    else if (act === 'pick-name') {
+      const v = el.dataset.p;
+      if ($sheet.dataset.mode === 'me') setMe(v);
+      else { state.view = 'me'; window.scrollTo(0, 0); }
+      state.person = v; state.filter = 'all'; derived = null;
+      closeSettings(); render();
+    }
     else if (act === 'skip-me') { LS.set('rota:skipme', 1); render(); }
     else if (act === 'back-me') { state.person = state.me; state.filter = 'all'; derived = null; render(); }
     else if (act === 'hint-ok') { LS.set('rota:hint', 1); render(); }
@@ -746,12 +845,13 @@
     const el = e.target.closest('[data-act]');
     if (!el) return;
     if (el.dataset.act === 'pick' && el.value) { state.date = el.value; render(); }
-    else if (el.dataset.act === 'choose') {
-      el.blur();
-      pickName(el.value, (v) => { state.person = v; state.filter = 'all'; derived = null; render(); });
-    } else if (el.dataset.act === 'me-select') {
-      pickName(el.value, (v) => { setMe(v); state.person = v; closeSettings(); render(); });
-    }
+  });
+
+  document.addEventListener('input', (e) => { if (e.target.id === 'pick-q') filterPicker(e.target.value); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.id !== 'pick-q') return;
+    const first = [...$sheet.querySelectorAll('.names button')].find((b) => !b.hidden) || $sheet.querySelector('#pick-typed:not([hidden])');
+    if (first) first.click();
   });
 
   document.addEventListener('submit', (e) => {

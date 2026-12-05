@@ -283,3 +283,18 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .hols { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); font-size: 14px; }
 .hols li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .hols b { min-width: 62px; font-weight: 750; }
+
+/* ---- search, staffing level, who is away ---- */
+.who-name { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; background: var(--card); box-shadow: var(--shadow); border-radius: 14px; padding: 12px 14px; font-size: 18px; font-weight: 750; color: var(--ink) !important; text-align: start; }
+.who-name small { display: grid; color: var(--muted); }
+.who-name svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.picker .field.search { direction: rtl; text-align: start; margin-bottom: 12px; }
+.picker .names { max-height: 46vh; overflow-y: auto; padding: 2px; margin-bottom: 4px; }
+.picker .names button { box-shadow: none; background: var(--grey-bg); padding: 12px 4px; font-size: 16px; }
+.picker .names button.old { opacity: .55; font-weight: 550; }
+.banner.thin, .tag.thin { background: var(--orange-bg); color: var(--orange-ink); }
+.banner.thin { font-weight: 600; }
+.count { color: var(--muted); font-size: 12px; font-weight: 500; }
+.hols.plain { border-top: 0; margin-top: 0; padding-top: 0; }
+.hols li.mine { background: var(--me); border-radius: 8px; margin: 0 -8px; padding-inline: 8px; }
+.hols button { font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
