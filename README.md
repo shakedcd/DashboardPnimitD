@@ -1,10 +1,13 @@
-# סידור פנימית ד׳
+# סידור פנימית ד׳ אימפריה
 
 A small phone app (installable web app) that shows the ward rota from the department's Google Sheet.
 
-- **יום**: who is on each side today, tomorrow or any date, plus on-call doctors and notes.
-- **שבוע**: the whole week at a glance.
-- **אישי**: one person's week or month, with team days, on-calls, vacation days and student days.
+- **הסידור שלי**: the screen the app opens on. Today's status, who is in the ward today, the next on-call and the
+  next vacation, then one person's week or month with team days, on-calls, vacation days and student days.
+- **המחלקה**: the whole ward for any day. The day is picked from a week strip or a month calendar, and its teams,
+  on-call doctors, absences and notes are shown below.
+- **סיכום שנה**: a year-in-review story per person, which can be shared to WhatsApp.
+- **סרטון הדרכה**: a short narrated tour (`media/tour.mp4`), recorded with fictional names.
 
 ## How it works
 
@@ -22,6 +25,7 @@ contains the sheet id (`…/?sheet=SHEET_ID`) or pastes the sheet link on first 
 - `holidays.js`: Israeli holidays and rest days, computed from the Hebrew calendar on the phone.
 - `review.js`: the year-in-review story for one person.
 - `sw.js`, `manifest.webmanifest`, `icons/`: home-screen install and offline support.
+- `media/`: the guided tour video and its poster image.
 - `tests/parse.test.js`: run with `node tests/parse.test.js`.
 
 ## Publishing

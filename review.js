@@ -113,9 +113,10 @@
     return 'המחלקה חייבת לך חג אחד בחזרה 🙏';
   }
 
-  /** Story cards. ctx = { mine, esc, MONTHS, DAYS, fmtRange, partial } */
+  /** Story cards. ctx = { mine, esc, name, MONTHS, DAYS, fmtRange, partial } */
   function slides(s, ctx) {
     const e = ctx.esc;
+    const name = ctx.name || e; // seniors keep their bold name and crown here too
     const yours = ctx.mine ? 'שלך' : `של ${e(s.who)}`;
     const num = (n) => `<span data-count="${n}">${n}</span>`;
     const out = [];
@@ -174,8 +175,8 @@
       out.push({ theme: 'teal', html: `
         <div class="emo">🤝</div>
         <p class="kicker">השותפים ${yours} לצוות</p>
-        <ol class="rank">${s.topMates.map(([n, c], i) => `<li><span class="n">${i + 1}</span><b>${e(n)}</b><em>${c} ימים יחד</em></li>`).join('')}</ol>
-        ${s.topDutyMate ? `<p class="lead">ובלילות: הכי הרבה תורנויות עם <b>${e(s.topDutyMate[0])}</b> (${s.topDutyMate[1]}) 🌙</p>` : ''}` });
+        <ol class="rank">${s.topMates.map(([n, c], i) => `<li><span class="n">${i + 1}</span><b>${name(n)}</b><em>${c} ימים יחד</em></li>`).join('')}</ol>
+        ${s.topDutyMate ? `<p class="lead">ובלילות: הכי הרבה תורנויות עם <b>${name(s.topDutyMate[0])}</b> (${s.topDutyMate[1]}) 🌙</p>` : ''}` });
     }
 
     if (s.topPlaces.length || s.students || s.postcall) {

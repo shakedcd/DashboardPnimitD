@@ -1,7 +1,7 @@
-/* Ward rota app: day / week / personal views on top of a Google Sheet. */
+/* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '23';
+  const VERSION = '24';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -83,11 +83,12 @@
   const params = new URLSearchParams(location.search);
   const state = {
     sheet: sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),
-    view: 'me', // the app always opens on "הסידור שלי"
+    view: LS.get('rota:me') ? 'me' : 'day', // opens on "הסידור שלי"; without a chosen name, on the ward
     date: todayIso(),
     me: LS.get('rota:me'),
     person: LS.get('rota:me'),
     range: 'week',
+    wrange: LS.get('rota:wrange') === 'month' ? 'month' : 'week', // day picker of the ward view
     filter: 'all',
     months: {},
     error: null,
@@ -215,17 +216,7 @@
       }
       for (const it of R.dayItems(d, roster)) it.people.forEach((p) => recent.add(p));
     }
-    // Usual number of people on the two sides, separately for weekdays and Fridays.
-    const totals = { week: [], fri: [] };
-    for (const d of days) {
-      const n = R.people(d.blue, roster).length + R.people(d.orange, roster).length;
-      if (!n) continue;
-      if (dow(d.date) === 5) totals.fri.push(n);
-      else if (!H.rest(d.date)) totals.week.push(n);
-    }
-    const median = (a) => (a.length >= 5 ? a.sort((x, y) => x - y)[Math.floor(a.length / 2)] : 0);
-    const usual = { week: median(totals.week), fri: median(totals.fri) };
-    derived = { byDate, roster, recent, usual, changes: null };
+    derived = { byDate, roster, recent, changes: null };
     derived.changes = checkChanges(byDate, roster);
     return derived;
   }
@@ -253,18 +244,6 @@
     }
     if (dirty) { LS.set(seenKey, seen); LS.set(chgKey, chg); }
     return chg;
-  }
-  /** Head-count of a day against the usual: { blue, orange, total, usual, thin }. */
-  function staffing(day) {
-    const { roster, usual } = derive();
-    const blue = R.people(day.blue, roster).length, orange = R.people(day.orange, roster).length;
-    const total = blue + orange;
-    const wd = dow(day.date);
-    // Holidays and their eves run on a planned reduced team, so they are not flagged.
-    const base = H.of(day.date) ? 0 : wd === 5 ? usual.fri : H.rest(day.date) ? 0 : usual.week;
-    // Less than half the usual team almost always means the day is not filled in yet, not a real shortage.
-    const thin = !!base && total >= base * 0.5 && total <= base - 2 && total < base * 0.85;
-    return { blue, orange, total, usual: base, thin };
   }
   /** People away on a day: [{ person, kind }] for vacation, sick leave and reserve duty. */
   function awayOn(day) {
@@ -329,7 +308,10 @@
     // Invisible direction marks help on screen but show up as broken squares inside a WhatsApp message.
     const clean = String(text).replace(/[\u2066-\u2069\u2060\u200e\u200f]/g, '');
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(clean)}`;
-    if (!window.open(url, '_blank', 'noopener')) location.href = url;
+    // No "noopener" here: with it window.open always answers null, and the fallback below would then also
+    // navigate the app itself away to WhatsApp.
+    const w = window.open(url, '_blank');
+    if (w) { try { w.opener = null; } catch (e) { /* cross-origin */ } } else location.href = url;
   }
 
   function top() {
@@ -388,6 +370,19 @@
   const restCls = (date) => (H.rest(date) ? 'rest' : '');
   const holMark = (date) => (H.of(date) ? '<i class="hol" title="חג"></i>' : '');
 
+  /** The colour key under every calendar and week strip, so the same marks always mean the same thing. */
+  function legendHtml(opts) {
+    const o = opts || {};
+    const mine = o.mine ? '<span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span>' : '';
+    return `<div class="legend">${mine}${o.students ? '<span><i class="stud"></i>סטודנטים</span>' : ''}<span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${o.extra || ''}</div>`;
+  }
+  /** An on-call cell as written in the sheet, with a senior's name in bold. */
+  function dutyHtml(raw, roster) {
+    const ps = R.people(raw, roster);
+    const t = ps.length === 1 && ps[0].person && raw.includes(ps[0].person) ? esc(raw).replace(esc(ps[0].person), nm(ps[0].person)) : esc(raw);
+    return { html: t, people: ps };
+  }
+
   function chip(m, side, me) {
     const cls = `chip ${side || ''} ${m.person && m.person === me ? 'me' : ''}`;
     const note = m.note ? `<small>${esc(m.note)}</small>` : '';
@@ -441,9 +436,8 @@
     }).join(', ');
     const blue = R.people(day.blue, roster), orange = R.people(day.orange, roster);
     const duty = (type) => day[type].map((raw) => {
-      const ps = R.people(raw, roster);
-      const t = ps.length === 1 && ps[0].person ? esc(raw).replace(esc(ps[0].person), nm(ps[0].person)) : esc(raw);
-      return me && ps.some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
+      const d = dutyHtml(raw, roster);
+      return me && d.people.some((m) => m.person === me) ? `<mark>${d.html}</mark>` : d.html;
     }).join(', ');
     const row = (label, body) => (body ? `<div class="line"><span class="lbl wide">${label}</span><span>${body}</span></div>` : '');
     const body = !open ? '' : (
@@ -475,11 +469,11 @@
       const list = day[type];
       const body = list.length
         ? list.map((raw) => {
-          const ps = R.people(raw, roster);
+          const d = dutyHtml(raw, roster), ps = d.people;
           const p = ps.length === 1 ? ps[0].person : null;
           const mine = me && ps.some((x) => x.person === me) ? 'mine' : '';
           return p
-            ? `<button type="button" class="${mine}" data-act="person" data-p="${esc(p)}">${raw.trim() === p ? nm(p) : esc(raw)}</button>`
+            ? `<button type="button" class="${mine}" data-act="person" data-p="${esc(p)}">${d.html}</button>`
             : `<em class="${mine}" style="color:inherit;font-weight:700">${esc(raw)}</em>`;
         }).join('')
         : '<em>—</em>';
@@ -519,8 +513,8 @@
         <span>${LETTER[i]}</span><b>${dayNum(d)}</b>${holMark(d)}${st.duty ? '<i class="moon" title="תורנות"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}
       </button>`;
     }).join('');
-    const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
-      : (date !== today ? `<div class="legend"><button type="button" class="pill" data-act="goto" data-date="${today}">חזרה להיום</button></div>` : '');
+    const back = date !== today ? `<button type="button" class="pill" data-act="goto" data-date="${today}">חזרה להיום</button>` : '';
+    const legend = legendHtml({ mine: !!me, extra: back });
     return `<div class="strip">${cells}</div>${legend}`;
   }
 
@@ -535,7 +529,7 @@
       const st = me && day ? statusOf(R.personDay(day, me, roster), d) : { cls: 'plain', text: '', duty: false };
       return `<button type="button" class="st-${st.cls} ${restCls(d)} ${d === date ? 'sel' : ''} ${d === today ? 'now' : ''}" data-act="goto" data-date="${d}" data-keep="1" aria-label="${fmtLong(d)}${st.text ? ` · ${esc(st.text)}` : ''}"><b>${dayNum(d)}</b>${holMark(d)}${st.duty ? '<i class="moon"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}</button>`;
     }).join('');
-    const legend = me ? '<span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="hol"></i>חג</span>' : '<span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>';
+    const back = date !== today ? `<button type="button" class="pill" data-act="goto" data-date="${today}" data-keep="1">חזרה להיום</button>` : '';
     return `<section class="card pick">
       <div class="pick-head">
         <button type="button" class="nav" data-act="step-month" data-n="-1" aria-label="החודש הקודם">›</button>
@@ -544,7 +538,7 @@
       </div>
       <div class="cal head">${LETTER.map((l, i) => `<span class="${i >= 5 ? 'rest' : ''}">${l}</span>`).join('')}</div>
       <div class="cal">${'<span></span>'.repeat(dow(dates[0]))}${cells}</div>
-      <div class="legend">${legend}${date !== today ? `<button type="button" class="pill" data-act="goto" data-date="${today}" data-keep="1">חזרה להיום</button>` : ''}</div>
+      ${legendHtml({ mine: !!me, extra: back })}
     </section>`;
   }
 
@@ -611,7 +605,7 @@
     const sub = [rel(date), holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
     ensure([ymOf(weekStart(date)), ymOf(addDays(weekStart(date), 6))]);
     // One screen for the whole ward: pick a day from the week strip or from a month calendar, read it below.
-    const month = (state.wrange || LS.get('rota:wrange')) === 'month';
+    const month = state.wrange === 'month';
     return top() +
       seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: (month ? 'month' : 'week') === v, attrs: `data-act="wrange" data-v="${v}"` }))) +
       (month ? monthPick(date) : strip(date)) +
@@ -680,7 +674,7 @@
           const dim = state.filter !== 'all' && !has[state.filter](r) ? 'dim' : '';
           return `<button type="button" class="st-${st.cls} ${restCls(r.date)} ${dim} ${r.date === today ? 'now' : ''}" data-act="goto" data-date="${r.date}" aria-label="${fmtLong(r.date)} · ${esc(st.text)}"><b>${dayNum(r.date)}</b>${holMark(r.date)}${st.duty ? '<i class="moon"></i>' : ''}${r.pd && r.pd.items.some((i) => i.kind === 'students') ? '<i class="stud"></i>' : ''}</button>`;
         }).join('')}</div>
-        <div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="stud"></i>סטודנטים</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span></div>
+        ${legendHtml({ mine: true, students: true })}
         ${holidayList(dates)}
       </section>`;
     }
@@ -779,20 +773,18 @@
   }
   function filterPicker(q) {
     q = q.trim();
-    let hits = 0, exact = false;
+    let hits = 0;
     $sheet.querySelectorAll('.names button').forEach((b) => {
       const n = b.dataset.p;
       const hit = !q || n.includes(q);
       b.hidden = !hit;
       if (hit) hits++;
-      if (n === q) exact = true;
     });
     const typed = $sheet.querySelector('#pick-typed');
     typed.hidden = !q || hits > 0;
     typed.dataset.p = q;
     typed.textContent = `להשתמש בשם "${q}" כפי שהוא`;
     $sheet.querySelector('#pick-none').hidden = hits > 0 || !q;
-    void exact;
   }
 
   function openSettings() {
@@ -856,7 +848,7 @@
       const { roster } = derive();
       const days = yms.flatMap((ym) => (state.months[ym] ? state.months[ym].days : []));
       const st = V.stats(days, roster, rv.who, rv.year, R, H);
-      storySlides = V.slides(st, { mine: rv.who === state.me, esc, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange, partial: rv.year === new Date().getFullYear() && new Date().getMonth() < 11 });
+      storySlides = V.slides(st, { mine: rv.who === state.me, esc, name: nm, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange, partial: rv.year === new Date().getFullYear() && new Date().getMonth() < 11 });
       rv.i = Math.max(0, Math.min(rv.i, storySlides.length - 1));
       theme = storySlides[rv.i].theme;
       body = storySlides[rv.i].html;
@@ -985,7 +977,8 @@
       render();
     }
     else if (act === 'person') { state.person = el.dataset.p; state.view = 'me'; state.filter = 'all'; derived = null; window.scrollTo(0, 0); render(); }
-    else if (act === 'setme') { setMe(state.person === state.me ? null : (state.person || state.me)); render(); }
+    // The star only marks "this is me"; tapping it offers to change the name instead of silently forgetting it.
+    else if (act === 'setme') { if (state.person && state.person !== state.me) { setMe(state.person); render(); } else openPicker('me'); }
     else if (act === 'filter') { state.filter = state.filter === el.dataset.v ? 'all' : el.dataset.v; render(); }
     else if (act === 'range') { state.range = el.dataset.v; render(); }
     else if (act === 'wrange') { state.wrange = el.dataset.v; LS.set('rota:wrange', state.wrange); render(); }
@@ -998,7 +991,7 @@
     else if (act === 'reset') {
       if (!confirm('להחליף את הגיליון? הסידור השמור במכשיר יימחק.')) return;
       Object.keys(state.months).forEach((ym) => LS.del(`rota:m:${ym}`));
-      LS.del('rota:sheet');
+      LS.del('rota:sheet'); LS.del('rota:sig'); LS.del('rota:sig0'); LS.del('rota:edited');
       state.sheet = null; state.months = {}; derived = null;
       try { history.replaceState(null, '', location.pathname); } catch (err) { /* ignore */ }
       closeSettings(); render();
@@ -1063,7 +1056,7 @@
     if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
-      state.date = todayIso(); state.view = 'me'; state.person = state.me; state.filter = 'all'; derived = null;
+      state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.person = state.me; state.filter = 'all'; derived = null;
     }
     refreshVisible(Date.now() - hiddenAt > 60e3);
   });

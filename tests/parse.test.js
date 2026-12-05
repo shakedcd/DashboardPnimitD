@@ -28,4 +28,20 @@ assert.deepStrictEqual(dana.items.map((i) => i.kind), ['students']);
 assert.strictEqual(R.personDay(day, 'רון', roster).oncall[0].type, 'ward');
 assert.strictEqual(R.personDay(day, 'מיכל', roster).items[0].kind, 'postcall', '"יואב ומיכל" names both people');
 assert.strictEqual(R.personDay(day, 'גלית', roster).items[0].kind, 'vacation');
+// the morning after an on-call counts as a working day, whether or not the person is on a team
+const michal = R.personDay(day, 'מיכל', roster);
+assert.strictEqual(michal.postcall, true);
+assert.strictEqual(michal.worked, true);
+assert.strictEqual(R.personDay(day, 'גלית', roster).worked, false, 'a vacation day is not a working day');
+assert.strictEqual(R.personDay(day, 'דנה', roster).worked, true);
+
+// year in review: working days include post-call days, and never fall below the team days
+const V = require('../review.js');
+const H = require('../holidays.js');
+const st = V.stats(month.days, roster, 'מיכל', 2026, R, H);
+assert.ok(st.work >= st.blue + st.orange);
+assert.strictEqual(st.postcall, 4);
+const cards = V.slides(st, { mine: true, esc: String, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange: (x, y) => `${x}-${y}`, partial: false });
+assert.ok(cards.length >= 5 && typeof cards.share === 'string' && !/undefined|NaN/.test(cards.share));
+assert.strictEqual(V.slides(V.stats(month.days, roster, 'אין כזה', 2026, R, H), { mine: false, esc: String, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange: () => '', partial: false }).length, 2, 'an unknown name gets a short story');
 console.log('parse tests passed');
