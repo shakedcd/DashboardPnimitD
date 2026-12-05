@@ -213,7 +213,8 @@
     const wd = dow(day.date);
     // Holidays and their eves run on a planned reduced team, so they are not flagged.
     const base = H.of(day.date) ? 0 : wd === 5 ? usual.fri : H.rest(day.date) ? 0 : usual.week;
-    const thin = !!base && total > 0 && total <= base - 2 && total < base * 0.85;
+    // Less than half the usual team almost always means the day is not filled in yet, not a real shortage.
+    const thin = !!base && total >= base * 0.5 && total <= base - 2 && total < base * 0.85;
     return { blue, orange, total, usual: base, thin };
   }
   /** People away on a day: [{ person, kind }] for vacation, sick leave and reserve duty. */
