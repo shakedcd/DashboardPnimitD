@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '37';
+  const VERSION = '38';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -610,6 +610,34 @@
     </section>`;
   }
 
+  /** On-call list for a whole month, shown in the ward tab. Vacations of other doctors are deliberately not listed. */
+  function dutyMonth(ym, who) {
+    const today = todayIso();
+    const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
+    const dates = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
+    let h = '';
+      const { byDate: bd, roster: ro } = derive();
+      const cellOf = (list) => list.map((raw) => {
+        const d = dutyHtml(raw, ro);
+        return who && d.people.some((m) => m.person === who) ? `<mark>${d.html}</mark>` : d.html;
+      }).join(', ');
+      const drows = dates.map((d) => ({ d, day: bd.get(d) })).filter((x) => x.day && (x.day.ward.length || x.day.er.length || x.day.backup.length));
+      if (drows.length) {
+        const pill = (cls, label, body) => (body ? `<span class="dp ${cls}"><small>${label}</small>${body}</span>` : '');
+        const rowOf = ({ d, day }) => `<button type="button" class="${d === today ? 'now' : ''} ${restCls(d)}" data-act="goto" data-date="${d}">
+            <b>${dayNum(d)}<small>${R.DAYS[dow(d)]}</small></b>
+            <span class="dps">${pill('ward', 'מחלקה', cellOf(day.ward))}${pill('er', 'מיון', cellOf(day.er))}${pill('backup', 'כונן', cellOf(day.backup))}</span></button>`;
+        // Split into weeks so the eye gets a rest; days that already passed are folded away.
+        const weeks = (list) => { let out = '', wk = ''; for (const x of list) { const w = weekStart(x.d); if (w !== wk) { wk = w; out += `<div class="wk">${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > dates[dates.length - 1] ? dates[dates.length - 1] : addDays(w, 6))}</div>`; } out += rowOf(x); } return out; };
+        const past = drows.filter((x) => x.d < today), next = drows.filter((x) => x.d >= today);
+        h += `<section class="card"><h2>מי בתורנות החודש</h2><div class="duties">
+          ${next.length ? weeks(next) : '<p class="fine">אין עוד תורנויות החודש.</p>'}
+          ${past.length ? `<details><summary>ימים שעברו (${past.length})</summary>${weeks(past)}</details>` : ''}
+        </div></section>`;
+      }
+    return h;
+  }
+
   function renderDay() {
     const { byDate } = derive();
     const date = state.date;
@@ -624,7 +652,8 @@
       seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: (month ? 'month' : 'week') === v, attrs: `data-act="wrange" data-v="${v}"` }))) +
       (month ? monthPick(date) : strip(date)) +
       datebar(fmtLong(date), sub, true) + changeBanner(date) +
-      (day ? dayBody(day) : placeholder(ymOf(date)));
+      (day ? dayBody(day) : placeholder(ymOf(date))) +
+      (month ? dutyMonth(ymOf(date), state.me) : '');
   }
 
   /* ---------- personal view ---------- */
@@ -692,28 +721,6 @@
         ${legendHtml({ mine: true, students: true })}
         ${holidayList(dates)}
       </section>`;
-    }
-    if (month) {
-      // Who is on call each day of the month. Vacations of other doctors are deliberately not listed.
-      const { byDate: bd, roster: ro } = derive();
-      const cellOf = (list) => list.map((raw) => {
-        const d = dutyHtml(raw, ro);
-        return who && d.people.some((m) => m.person === who) ? `<mark>${d.html}</mark>` : d.html;
-      }).join(', ');
-      const drows = dates.map((d) => ({ d, day: bd.get(d) })).filter((x) => x.day && (x.day.ward.length || x.day.er.length || x.day.backup.length));
-      if (drows.length) {
-        const pill = (cls, label, body) => (body ? `<span class="dp ${cls}"><small>${label}</small>${body}</span>` : '');
-        const rowOf = ({ d, day }) => `<button type="button" class="${d === today ? 'now' : ''} ${restCls(d)}" data-act="goto" data-date="${d}">
-            <b>${dayNum(d)}<small>${R.DAYS[dow(d)]}</small></b>
-            <span class="dps">${pill('ward', 'מחלקה', cellOf(day.ward))}${pill('er', 'מיון', cellOf(day.er))}${pill('backup', 'כונן', cellOf(day.backup))}</span></button>`;
-        // Split into weeks so the eye gets a rest; days that already passed are folded away.
-        const weeks = (list) => { let out = '', wk = ''; for (const x of list) { const w = weekStart(x.d); if (w !== wk) { wk = w; out += `<div class="wk">${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > dates[dates.length - 1] ? dates[dates.length - 1] : addDays(w, 6))}</div>`; } out += rowOf(x); } return out; };
-        const past = drows.filter((x) => x.d < today), next = drows.filter((x) => x.d >= today);
-        h += `<section class="card"><h2>מי בתורנות החודש</h2><div class="duties">
-          ${next.length ? weeks(next) : '<p class="fine">אין עוד תורנויות החודש.</p>'}
-          ${past.length ? `<details><summary>ימים שעברו (${past.length})</summary>${weeks(past)}</details>` : ''}
-        </div></section>`;
-      }
     }
     // In a month the calendar already shows plain team days, so the list keeps only what needs words.
     const notable = (r) => r.pd && (r.pd.oncall.length > 0 || r.pd.items.length > 0);
