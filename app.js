@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '42';
+  const VERSION = '43';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -299,6 +299,9 @@
   };
 
   /* ---------- shared pieces ---------- */
+  // Drawn chevrons: text arrows get mirrored by some phones in right-to-left pages.
+  const CH_L = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 5.500L8 12l6.500 6.500"/></svg>';
+  const CH_R = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg>';
   const ICON = {
     refresh: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.900M20 4v5h-5"/></svg>',
     search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>',
@@ -369,10 +372,10 @@
 
   function datebar(title, sub, withPicker) {
     return `<nav class="datebar">
-      <button class="nav" data-act="step" data-n="-1" aria-label="הקודם">›</button>
+      <button class="nav" data-act="step" data-n="-1" aria-label="הקודם">${CH_R}</button>
       <div class="cur"><b>${esc(title)}</b><span>${esc(sub || ' ')}</span>
         ${withPicker ? `<input type="date" value="${state.date}" data-act="pick" aria-label="בחירת תאריך">` : ''}</div>
-      <button class="nav" data-act="step" data-n="1" aria-label="הבא">‹</button>
+      <button class="nav" data-act="step" data-n="1" aria-label="הבא">${CH_L}</button>
     </nav>`;
   }
 
@@ -560,9 +563,9 @@
     const back = date !== today ? `<button type="button" class="pill" data-act="goto" data-date="${today}" data-keep="1">חזרה להיום</button>` : '';
     return `<section class="card pick">
       <div class="pick-head">
-        <button type="button" class="nav" data-act="step-month" data-n="-1" aria-label="החודש הקודם">›</button>
+        <button type="button" class="nav" data-act="step-month" data-n="-1" aria-label="החודש הקודם">${CH_R}</button>
         <b>${R.tabName(ym)}</b>
-        <button type="button" class="nav" data-act="step-month" data-n="1" aria-label="החודש הבא">‹</button>
+        <button type="button" class="nav" data-act="step-month" data-n="1" aria-label="החודש הבא">${CH_L}</button>
       </div>
       <div class="cal head">${LETTER.map((l, i) => `<span class="${i >= 5 ? 'rest' : ''}">${l}</span>`).join('')}</div>
       <div class="cal">${'<span></span>'.repeat(dow(dates[0]))}${cells}</div>
@@ -714,8 +717,8 @@
     const peekTitle = `${rel(peek) ? `${rel(peek)} · יום ${R.DAYS[dow(peek)]}` : `יום ${R.DAYS[dow(peek)]}`} ${fmtShort(peek)}`;
     if (todayDay || peekDay) {
       h += `<div class="peek">
-        <button type="button" class="pk prev" data-act="peek" data-d="-1" aria-label="היום הקודם">›</button>
-        <button type="button" class="pk next" data-act="peek" data-d="1" aria-label="היום הבא">‹</button>
+        <button type="button" class="pk prev" data-act="peek" data-d="-1" aria-label="היום הקודם">${CH_R}<small>הקודם</small></button>
+        <button type="button" class="pk next" data-act="peek" data-d="1" aria-label="היום הבא">${CH_L}<small>הבא</small></button>
         ${peekDay ? `<div data-act="goto" data-date="${peek}" class="tap">${myCard(peekDay, who, peekTitle)}</div>`
           : `<section class="card mine-card"><h2>${esc(peekTitle)}</h2><div class="big">אין נתונים ליום הזה</div></section>`}
         ${peek !== today ? '<button type="button" class="pk-back" data-act="peek" data-d="0">חזרה להיום</button>' : ''}
