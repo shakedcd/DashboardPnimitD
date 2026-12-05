@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '39';
+  const VERSION = '40';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -633,9 +633,8 @@
         for (const x of drows) { const w = weekStart(x.d); if (!groups.has(w)) groups.set(w, []); groups.get(w).push(x); }
         const last = dates[dates.length - 1];
         h += `<section class="card"><h2>מי בתורנות החודש</h2><div class="duties">${[...groups.entries()].map(([w, list]) => {
-          const mine = who ? list.filter((x) => [...x.day.ward, ...x.day.er, ...x.day.backup].some((raw) => R.people(raw, ro).some((m) => m.person === who))).length : 0;
           const label = w <= today && today <= addDays(w, 6) ? 'השבוע · ' : '';
-          return `<details ${w === openWk ? 'open' : ''}><summary><span>${label}${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > last ? last : addDays(w, 6))}</span>${mine ? `<em>${mine === 1 ? 'תורנות שלך' : `${mine} תורנויות שלך`}</em>` : ''}<i>▾</i></summary>${list.map(rowOf).join('')}</details>`;
+          return `<details ${w === openWk ? 'open' : ''}><summary><span>${label}${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > last ? last : addDays(w, 6))}</span><i>▾</i></summary>${list.map(rowOf).join('')}</details>`;
         }).join('')}</div></section>`;
       }
     return h;
