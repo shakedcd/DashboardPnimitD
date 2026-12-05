@@ -1,7 +1,10 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '40';
+  const VERSION = '41';
+  // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
+  // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
+  const USAGE_URL = '';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -302,6 +305,17 @@
     wa: '<svg viewBox="0 0 24 24"><path d="M4 20l1.300-4.200A8 8 0 1 1 8.300 19L4 20z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg>',
   };
+
+  function track(event) {
+    if (!USAGE_URL) return;
+    try {
+      const ua = navigator.userAgent;
+      const device = /iPhone|iPad|iPod/.test(ua) ? 'אייפון' : /Android/.test(ua) ? 'אנדרואיד' : 'מחשב';
+      const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      fetch(USAGE_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ name: state.me || '', event, device, installed, v: VERSION }) }).catch(() => {});
+    } catch (e) { /* the log must never break the app */ }
+  }
 
   /** Opens WhatsApp with the text ready, so the person only picks who to send it to. */
   function whatsapp(text) {
@@ -857,6 +871,7 @@
       <button type="button" class="secondary" data-act="open-sheet">פתיחת הגיליון המקורי</button>
       <button type="button" class="secondary" data-act="reset">החלפת גיליון</button>
       <p class="fine">הנתונים נקראים ישירות מהגיליון בכל פתיחה, ונשמרים במכשיר כדי שהאפליקציה תעבוד גם בלי קליטה.</p>
+      ${USAGE_URL ? '<p class="fine">לצורך שיפור האפליקציה נרשמות כניסות: השם שנבחר, השעה, סוג המכשיר והמסך שנפתח. הנתונים גלויים רק למי שמנהל את האפליקציה.</p>' : ''}
       <p class="fine">גרסה ${VERSION}</p>
     </div>`;
     if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', '');
@@ -864,6 +879,7 @@
   const closeSettings = () => { $sheet.querySelectorAll('video').forEach((v) => v.pause()); if ($sheet.open) $sheet.close(); };
   /** The guided tour: a short narrated video that lives with the app. */
   function openTour(welcome) {
+    track('סרטון');
     $sheet.dataset.mode = 'tour';
     $sheet.innerHTML = `<div class="sheet tour">
       <h2>${welcome ? 'ברוכים הבאים 👋' : 'סרטון הדרכה'} <button type="button" data-act="close">${welcome ? 'דילוג' : 'סגירה'}</button></h2>
@@ -875,7 +891,7 @@
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
   // First time a name is chosen: the tour opens on top of the year review, once per phone.
-  function welcomeTour() { if (LS.get('rota:toured')) return; LS.set('rota:toured', 1); openTour(true); }
+  function welcomeTour() { track('בחירת שם'); if (LS.get('rota:toured')) return; LS.set('rota:toured', 1); openTour(true); }
   // A video must not keep talking after its sheet was closed.
   $sheet.addEventListener('close', () => $sheet.querySelectorAll('video').forEach((v) => v.pause()));
 
@@ -998,7 +1014,7 @@
     if (!el) return;
     const act = el.dataset.act;
     if (act === 'step' || act === 'goto' || act === 'person') flushViewed();
-    if (act === 'review') { state.review = { who: el.dataset.p, year: reviewYear(), i: 0 }; render(); }
+    if (act === 'review') { state.review = { who: el.dataset.p, year: reviewYear(), i: 0 }; track('סיכום שנה'); render(); }
     else if (act === 'review-close') { state.review = null; render(); }
     else if (act === 'review-next') { reviewStep(1); }
     else if (act === 'review-prev') { reviewStep(-1); }
@@ -1115,6 +1131,7 @@
     if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
+      track('כניסה');
       state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.person = state.me; state.filter = 'all'; derived = null;
     }
     refreshVisible(Date.now() - hiddenAt > 60e3);
@@ -1123,6 +1140,7 @@
 
   /* ---------- start ---------- */
   if (state.sheet) {
+    track('כניסה');
     rememberSheet();
     loadCached();
     refreshVisible(true);
