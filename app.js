@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '16';
+  const VERSION = '17';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -199,7 +199,7 @@
   function checkChanges(byDate, roster) {
     const me = state.me;
     if (!me) return {};
-    const seenKey = `rota:seen:${me}`, chgKey = `rota:chg:${me}`;
+    const seenKey = `rota:seen2:${me}`, chgKey = `rota:chg2:${me}`;
     const seen = LS.get(seenKey) || {}, chg = LS.get(chgKey) || {};
     const today = todayIso();
     let dirty = false;
@@ -208,7 +208,8 @@
       if (date < today) continue;
       const pd = R.personDay(day, me, roster);
       const text = statusOf(pd, date).text;
-      const sig = [text, pd.note, ...pd.items.map((i) => i.text)].join('|');
+      // Built from the sheet's own content, not from the app's wording, so rewording a label never looks like a change.
+      const sig = [pd.side || '', pd.note, ...pd.oncall.map((o) => `${o.type}:${o.raw}`), ...pd.items.map((i) => i.text)].join('|');
       const prev = seen[date];
       if (prev && prev.sig === sig) continue;
       if (prev && !chg[date]) chg[date] = { was: prev.text };
@@ -267,7 +268,7 @@
   const viewedChanges = new Set();
   function flushViewed() {
     if (!viewedChanges.size || !state.me) return;
-    const chgKey = `rota:chg:${state.me}`;
+    const chgKey = `rota:chg2:${state.me}`;
     const chg = LS.get(chgKey) || {};
     viewedChanges.forEach((d) => { delete chg[d]; if (derived) delete derived.changes[d]; });
     viewedChanges.clear();
@@ -296,10 +297,11 @@
       sub = `עודכן ${sameDay ? '' : `${t.getDate()}.${t.getMonth() + 1} `}${pad(t.getHours())}:${pad(t.getMinutes())}`;
     }
     return `<header class="top">
+      <img class="logo" src="icons/ichilov.png" alt="איכילוב" onerror="this.remove()">
       <h1>פנימית ד׳ אימפריה<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
       <button class="icon-btn" data-act="search" aria-label="חיפוש שם">${ICON.search}</button>
       <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
-      <button class="text-btn" data-act="settings">הגדרות</button>
+      <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
     </header>${banner()}`;
   }
 

@@ -386,3 +386,6 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .st-postcall { background: var(--teal-bg) !important; color: var(--teal); }
 .st-postcall span { color: inherit !important; opacity: .75; }
 .dot.teal { background: var(--teal); }
+
+.top .logo { flex: none; width: 38px; height: 38px; object-fit: contain; background: #fff; border-radius: 10px; padding: 4px; box-shadow: var(--shadow); }
+.top h1 { font-size: 20px; white-space: nowrap; min-width: 0; }
