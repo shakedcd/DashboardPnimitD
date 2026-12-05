@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '27';
+  const VERSION = '28';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -333,7 +333,11 @@
       <button class="icon-btn" data-act="search" aria-label="חיפוש שם">${ICON.search}</button>
       <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
       <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
-    </header>${banner()}`;
+    </header>
+    <div class="userbar">
+      ${state.me ? `<button type="button" class="logged" data-act="search-me"><i></i>מחובר: <b>${nm(state.me)}</b></button>` : '<button type="button" class="logged out" data-act="search-me">לא נבחר שם · בחירה</button>'}
+      <button type="button" class="tourlink" data-act="tour">▶ סרטון הדרכה</button>
+    </div>${banner()}`;
   }
 
   function banner() {
@@ -648,7 +652,7 @@
         <button type="button" class="who-name" data-act="search"><span>${who ? nm(who) : 'בחירת שם…'}</span><small>${ICON.search}</small></button>
         ${!who ? '' : state.me && who !== state.me
           ? '<button type="button" data-act="back-me">חזרה אליי</button>'
-          : `<button type="button" data-act="setme" class="${who === state.me ? 'on' : ''}">${who === state.me ? '★ זה אני' : 'זה אני'}</button>`}
+          : who === state.me ? '' : '<button type="button" data-act="setme">זה אני</button>'}
       </div>`;
     if (!who) {
       ensure([ymOf(today)]);
@@ -663,7 +667,7 @@
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
       datebar(title, sub, false);
 
-    const tourLink = '<button type="button" class="link wide" data-act="tour">▶ סרטון הדרכה: איך משתמשים באפליקציה</button>';
+    const tourLink = '';
     const rows = dates.map((date) => ({ date, day: byDate.get(date) })).map((r) => ({ ...r, pd: r.day ? R.personDay(r.day, who, roster) : null }));
     const has = {
       work: (r) => r.pd && r.pd.worked,
@@ -747,55 +751,67 @@
     </div>`;
   }
 
+  /** Name field with suggestions: the list stays closed until something is typed or the arrow is pressed. */
+  function combo(act, now, old) {
+    const btn = (n, cls) => `<button type="button" class="${cls}" data-act="${act}" data-p="${esc(n)}">${nm(n)}</button>`;
+    return `<div class="combo">
+      <div class="combo-in">
+        <input class="field search" id="pick-q" type="search" placeholder="מקלידים שם…" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="שם">
+        <button type="button" class="combo-all" data-act="names-toggle" aria-label="הצגת כל השמות" aria-expanded="false">▾</button>
+      </div>
+      <div class="names" hidden>${now.map((n) => btn(n, '')).join('')}${old.map((n) => btn(n, 'old')).join('')}</div>
+      <button type="button" class="secondary" id="pick-typed" data-act="${act}" hidden></button>
+      <p class="fine" id="pick-none" hidden>אין שם כזה בסידור.</p>
+    </div>`;
+  }
+
   function renderWho() {
     const { roster, recent } = derive();
     const today = ymOf(todayIso());
     ensure([today, addMonths(today, -1), addMonths(today, 1)]);
     const names = roster.names.filter((n) => recent.has(n));
+    const keep = document.activeElement && document.activeElement.id === 'pick-q' && $app.contains(document.activeElement) ? document.activeElement.value : null;
     const body = names.length
-      ? `<div class="names">${names.map((n) => `<button type="button" data-act="i-am" data-p="${esc(n)}">${nm(n)}</button>`).join('')}</div>`
+      ? combo('i-am', names, roster.names.filter((n) => !recent.has(n)))
       : (state.busy ? '<div class="skeleton"></div><div class="skeleton"></div>' : banner());
     $tabs.hidden = true;
     $app.innerHTML = `<div class="onboard">
       <h1>מי את/ה?</h1>
-      <p>בוחרים שם פעם אחת, והאפליקציה תפתח תמיד על הסידור שלך.</p>
+      <p>מקלידים את השם ובוחרים מההצעות. עושים את זה פעם אחת, והאפליקציה תיפתח תמיד על הסידור שלך.</p>
       ${body}
-      <button type="button" class="secondary wide" data-act="search-me">השם שלי לא ברשימה</button>
       <button type="button" class="link" data-act="tour">▶ איך זה עובד? סרטון של דקה</button>
       <button type="button" class="link" data-act="skip-me">דילוג, רק להציץ בסידור</button>
     </div>`;
+    if (keep !== null) { const q = $app.querySelector('#pick-q'); if (q) { q.value = keep; q.focus(); filterPicker(q); } }
   }
 
   /** Search sheet. mode 'view' opens that person's schedule, mode 'me' also saves the name as mine. */
   function openPicker(mode) {
     const { roster, recent } = derive();
-    const now = roster.names.filter((n) => recent.has(n));
-    const old = roster.names.filter((n) => !recent.has(n));
-    const btn = (n, cls) => `<button type="button" class="${cls}" data-act="pick-name" data-p="${esc(n)}">${nm(n)}</button>`;
     $sheet.dataset.mode = mode;
     $sheet.innerHTML = `<div class="sheet picker">
       <h2>${mode === 'me' ? 'מי את/ה?' : 'חיפוש שם'} <button type="button" data-act="close">סגירה</button></h2>
-      <input class="field search" id="pick-q" type="search" placeholder="מקלידים שם…" autocomplete="off" autocapitalize="off" enterkeyhint="search">
-      <div class="names">${now.map((n) => btn(n, '')).join('')}${old.map((n) => btn(n, 'old')).join('')}</div>
-      <button type="button" class="secondary" id="pick-typed" data-act="pick-name" hidden></button>
-      <p class="fine" id="pick-none" hidden>אין שם כזה בסידור.</p>
+      ${combo('pick-name', roster.names.filter((n) => recent.has(n)), roster.names.filter((n) => !recent.has(n)))}
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
-  function filterPicker(q) {
-    q = q.trim();
+  function filterPicker(input) {
+    const box = input.closest('.combo'); if (!box) return;
+    const q = input.value.trim();
+    const all = box.dataset.all === '1';
     let hits = 0;
-    $sheet.querySelectorAll('.names button').forEach((b) => {
-      const n = b.dataset.p;
-      const hit = !q || n.includes(q);
+    box.querySelectorAll('.names button').forEach((b) => {
+      const hit = !q || b.dataset.p.includes(q);
       b.hidden = !hit;
       if (hit) hits++;
     });
-    const typed = $sheet.querySelector('#pick-typed');
+    box.querySelector('.names').hidden = !(q || all) || !hits;
+    box.querySelector('.combo-all').setAttribute('aria-expanded', String(all));
+    const typed = box.querySelector('#pick-typed');
     typed.hidden = !q || hits > 0;
     typed.dataset.p = q;
     typed.textContent = `להשתמש בשם "${q}" כפי שהוא`;
-    $sheet.querySelector('#pick-none').hidden = hits > 0 || !q;
+    box.querySelector('#pick-none').hidden = hits > 0 || !q;
   }
 
   function openSettings() {
@@ -822,15 +838,19 @@
   }
   const closeSettings = () => { $sheet.querySelectorAll('video').forEach((v) => v.pause()); if ($sheet.open) $sheet.close(); };
   /** The guided tour: a short narrated video that lives with the app. */
-  function openTour() {
+  function openTour(welcome) {
     $sheet.dataset.mode = 'tour';
     $sheet.innerHTML = `<div class="sheet tour">
-      <h2>סרטון הדרכה <button type="button" data-act="close">סגירה</button></h2>
+      <h2>${welcome ? 'ברוכים הבאים 👋' : 'סרטון הדרכה'} <button type="button" data-act="close">${welcome ? 'דילוג' : 'סגירה'}</button></h2>
+      ${welcome ? '<p class="lead">חצי דקה שמסבירה הכול. לוחצים על הנגן כדי להתחיל.</p>' : ''}
       <video controls playsinline preload="metadata" poster="media/tour.jpg" src="media/tour.mp4"></video>
-      <p class="fine">כדקה, עם קריינות וכתוביות. השמות והסידורים שבסרטון בדויים.</p>
+      <p class="fine">פחות מדקה, קריינות וכתוביות באנגלית. השמות והסידורים שבסרטון בדויים.</p>
+      ${welcome ? '<button type="button" class="primary wide" data-act="close">המשך לסיכום השנה שלי</button>' : ''}
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
+  // First time a name is chosen: the tour opens on top of the year review, once per phone.
+  function welcomeTour() { if (LS.get('rota:toured')) return; LS.set('rota:toured', 1); openTour(true); }
   // A video must not keep talking after its sheet was closed.
   $sheet.addEventListener('close', () => $sheet.querySelectorAll('video').forEach((v) => v.pause()));
 
@@ -961,18 +981,19 @@
       whatsapp(el.dataset.text);
     }
     // A first-time choice of name opens straight into that person's year in review, as a welcome.
-    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; state.review = { who: state.me, year: reviewYear(), i: 0 }; window.scrollTo(0, 0); render(); }
+    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; state.review = { who: state.me, year: reviewYear(), i: 0 }; window.scrollTo(0, 0); render(); welcomeTour(); }
     else if (act === 'search') { openPicker('view'); }
     else if (act === 'search-me') { openPicker('me'); }
     else if (act === 'pick-name') {
-      const v = el.dataset.p;
+      const v = el.dataset.p; let first = false;
       if ($sheet.dataset.mode === 'me') {
-        if (!state.me) state.review = { who: v, year: reviewYear(), i: 0 };
+        if (!state.me) { state.review = { who: v, year: reviewYear(), i: 0 }; first = true; }
         setMe(v);
       }
       state.view = 'me'; window.scrollTo(0, 0);
       state.person = v; state.filter = 'all'; derived = null;
       closeSettings(); render();
+      if (first) welcomeTour();
     }
     else if (act === 'skip-me') { LS.set('rota:skipme', 1); state.view = 'day'; render(); }
     else if (act === 'back-me') { state.person = state.me; state.filter = 'all'; derived = null; render(); }
@@ -997,6 +1018,7 @@
     else if (act === 'refresh') { refreshVisible(true); }
     else if (act === 'settings') { openSettings(); }
     else if (act === 'tour') { openTour(); }
+    else if (act === 'names-toggle') { const box = el.closest('.combo'); box.dataset.all = box.dataset.all === '1' ? '0' : '1'; filterPicker(box.querySelector('#pick-q')); }
     else if (act === 'close') { closeSettings(); }
     else if (act === 'open-sheet') { window.open(`https://docs.google.com/spreadsheets/d/${state.sheet}/edit`, '_blank', 'noopener'); }
     else if (act === 'reset') {
@@ -1022,7 +1044,7 @@
     if (el.dataset.act === 'pick' && el.value) { state.date = el.value; render(); }
   });
 
-  document.addEventListener('input', (e) => { if (e.target.id === 'pick-q') filterPicker(e.target.value); });
+  document.addEventListener('input', (e) => { if (e.target.id === 'pick-q') filterPicker(e.target); });
   document.addEventListener('keydown', (e) => {
     if (state.review) {
       if (e.key === 'Escape') { state.review = null; render(); }
@@ -1031,7 +1053,8 @@
       return;
     }
     if (e.key !== 'Enter' || e.target.id !== 'pick-q') return;
-    const first = [...$sheet.querySelectorAll('.names button')].find((b) => !b.hidden) || $sheet.querySelector('#pick-typed:not([hidden])');
+    const box = e.target.closest('.combo');
+    const first = [...box.querySelectorAll('.names button')].find((b) => !b.hidden) || box.querySelector('#pick-typed:not([hidden])');
     if (first) first.click();
   });
 

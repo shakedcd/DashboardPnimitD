@@ -475,3 +475,28 @@ body { background: linear-gradient(180deg, var(--bg) 0, var(--bg2) 45%, var(--bg
 .hduty.er { background: var(--red-bg); } .hduty.er span { color: var(--red); }
 .hduty.backup { background: var(--violet-bg); } .hduty.backup span { color: var(--violet); }
 .hduty.me { outline: 2px solid var(--ink); }
+.tour .lead { font-size: 15px; color: var(--muted); margin: -4px 0 10px; }
+
+/* name field with suggestions */
+.combo { margin-bottom: 14px; text-align: start; }
+.combo-in { position: relative; }
+.combo .field.search { direction: rtl; text-align: start; width: 100%; margin: 0; padding-inline-end: 52px; font-size: 18px; }
+.combo-all { position: absolute; inset-block: 4px; inset-inline-end: 4px; width: 44px; border-radius: 10px; font-size: 20px; color: var(--accent); background: var(--grey-bg); }
+.combo-all[aria-expanded="true"] { background: var(--blue); color: #fff; }
+.combo .names, .picker .combo .names { display: block; max-height: 44vh; overflow-y: auto; margin: 6px 0 0; padding: 4px; background: var(--card); border-radius: 14px; box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.combo .names[hidden] { display: none; }
+.combo .names button, .picker .combo .names button { display: block; width: 100%; text-align: start; padding: 12px 14px; border-radius: 10px; background: none; box-shadow: none; font-size: 17px; font-weight: 650; }
+.combo .names button[hidden] { display: none; }
+.combo .names button + button { border-top: 1px solid var(--line); }
+.combo .names button:active { background: var(--me); }
+.combo #pick-typed { margin-top: 8px; width: 100%; }
+
+/* who is signed in + tour link, on every screen */
+.userbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.userbar button { border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 650; background: var(--card); box-shadow: var(--shadow); white-space: nowrap; }
+.userbar .logged { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.userbar .logged i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); flex: none; }
+.userbar .logged.out { color: var(--muted); }
+.userbar .tourlink { color: #fff; background: var(--grad); flex: none; }
+.who .who-name { padding: 11px 14px; font-size: 18px; font-weight: 750; }
+.tour:has(.primary) video { max-height: 50vh; }
