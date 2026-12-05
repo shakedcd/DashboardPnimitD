@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '19';
+  const VERSION = '20';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -420,13 +420,8 @@
     const { roster } = derive();
     const me = state.me;
     let h = '';
-    if (me) h += myCard(day, me, `${me} · ${rel(day.date) || fmtShort(day.date)}`);
-    if (me && day.date === todayIso()) {
-      h += nextUp();
-      // The year in review is on the home screen around the turn of the year, and always under "הסידור שלי".
-      if ([11, 0, 1].includes(new Date().getMonth())) h += reviewCard(me);
-      h += installHint();
-    }
+    // Today's own card lives in "הסידור שלי"; here it is shown only for other days.
+    if (me && day.date !== todayIso()) h += myCard(day, me, `${me} · ${rel(day.date) || fmtShort(day.date)}`);
     for (const side of ['blue', 'orange']) {
       const ms = R.people(day[side], roster);
       if (!ms.length) continue;
@@ -486,6 +481,30 @@
     const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
       : (date !== today ? `<div class="legend"><button type="button" class="pill" data-act="goto" data-date="${today}">חזרה להיום</button></div>` : '');
     return `<div class="strip">${cells}</div>${legend}`;
+  }
+
+  /** A whole month as a compact calendar for choosing a day; with a name chosen each day is coloured by my own status. */
+  function monthPick(date) {
+    const { byDate, roster, changes } = derive();
+    const ym = ymOf(date), today = todayIso(), me = state.me;
+    const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
+    const dates = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
+    const cells = dates.map((d) => {
+      const day = byDate.get(d);
+      const st = me && day ? statusOf(R.personDay(day, me, roster), d) : { cls: 'plain', text: '', duty: false };
+      return `<button type="button" class="st-${st.cls} ${restCls(d)} ${d === date ? 'sel' : ''} ${d === today ? 'now' : ''}" data-act="goto" data-date="${d}" data-keep="1" aria-label="${fmtLong(d)}${st.text ? ` · ${esc(st.text)}` : ''}"><b>${dayNum(d)}</b>${holMark(d)}${st.duty ? '<i class="moon"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}</button>`;
+    }).join('');
+    const legend = me ? '<span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="dot teal"></i>אחרי תורנות</span><span><i class="hol"></i>חג</span>' : '<span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>';
+    return `<section class="card pick">
+      <div class="pick-head">
+        <button type="button" class="nav" data-act="step-month" data-n="-1" aria-label="החודש הקודם">›</button>
+        <b>${R.tabName(ym)}</b>
+        <button type="button" class="nav" data-act="step-month" data-n="1" aria-label="החודש הבא">‹</button>
+      </div>
+      <div class="cal head">${LETTER.map((l, i) => `<span class="${i >= 5 ? 'rest' : ''}">${l}</span>`).join('')}</div>
+      <div class="cal">${'<span></span>'.repeat(dow(dates[0]))}${cells}</div>
+      <div class="legend">${legend}${date !== today ? `<button type="button" class="pill" data-act="goto" data-date="${today}" data-keep="1">חזרה להיום</button>` : ''}</div>
+    </section>`;
   }
 
   /** "12-13.9 ראש השנה" lines for the holidays inside a list of dates. */
@@ -550,73 +569,13 @@
     const today = todayIso();
     const sub = [rel(date), holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
     ensure([ymOf(weekStart(date)), ymOf(addDays(weekStart(date), 6))]);
-    return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) +
+    // One screen for the whole ward: pick a day from the week strip or from a month calendar, read it below.
+    const month = (state.wrange || LS.get('rota:wrange')) === 'month';
+    return top() +
+      seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: (month ? 'month' : 'week') === v, attrs: `data-act="wrange" data-v="${v}"` }))) +
+      (month ? monthPick(date) : strip(date)) +
+      datebar(fmtLong(date), sub, true) + changeBanner(date) +
       (day ? dayBody(day) : placeholder(ymOf(date)));
-  }
-
-  /* ---------- week view ---------- */
-  function renderWeek() {
-    const { byDate, roster } = derive();
-    const today = todayIso();
-    const month = state.wrange === 'month';
-    let dates, title, sub, jumps;
-    if (month) {
-      const ym = ymOf(state.date);
-      const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
-      dates = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
-      title = R.tabName(ym);
-      const nextYm = addMonths(ymOf(today), 1);
-      sub = ym === ymOf(today) ? 'החודש' : ym === nextYm ? 'חודש הבא' : '';
-      jumps = [{ label: 'החודש', on: ym === ymOf(today), date: today }, { label: 'חודש הבא', on: ym === nextYm, date: `${nextYm}-01` }];
-    } else {
-      const start = weekStart(state.date);
-      dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-      const diff = Math.round((D(start) - D(weekStart(today))) / (7 * 864e5));
-      title = fmtRange(dates[0], dates[6]);
-      sub = { '-1': 'שבוע שעבר', 0: 'השבוע', 1: 'שבוע הבא' }[diff] || '';
-      jumps = [0, 1].map((n) => ({ label: ['השבוע', 'שבוע הבא'][n], on: diff === n, date: addDays(today, 7 * n) }));
-    }
-    ensure([...new Set(dates.map(ymOf))]);
-    const me = state.me;
-    const names = (raw) => R.people(raw, roster).map((m) => {
-      const n = nm(m.person || m.name);
-      return me && m.person === me ? `<mark>${n}</mark>` : n;
-    }).join(', ');
-    let h = top() +
-      seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: (state.wrange || 'week') === v, attrs: `data-act="wrange" data-v="${v}"` }))) +
-      datebar(title, sub, false) +
-      seg(jumps.map((j) => ({ label: j.label, on: j.on, attrs: `data-act="goto" data-date="${j.date}" data-keep="1"` })));
-    let any = false;
-    for (const date of dates) {
-      const day = byDate.get(date);
-      if (!day) continue;
-      any = true;
-      let mineTag = '';
-      if (me) {
-        const pd = R.personDay(day, me, roster);
-        const off = pd.items.find((i) => KIND[i.kind] && i.kind !== 'postcall' && i.kind !== 'students');
-        if (pd.side) mineTag += `<span class="tag ${pd.side}">${SIDE[pd.side]}</span>`;
-        pd.oncall.forEach((o) => { mineTag += `<span class="tag duty-tag">${DUTY[o.type]}</span>`; });
-        if (off) mineTag += `<span class="tag ${off.kind}">${KIND[off.kind]}</span>`;
-      }
-      const duty = [...day.ward, ...day.er.map((x) => `${x} (מיון)`), ...day.backup.map((x) => `${x} (כונן)`)];
-      const hol = [holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ');
-      const st = staffing(day);
-      const away = [...new Set(awayOn(day).map((a) => a.person))];
-      h += `<button type="button" class="card wday ${restCls(date)} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
-        <div class="head"><b>יום ${R.DAYS[dow(date)]}</b><span>${fmtShort(date)}${hol ? ` · ${esc(hol)}` : ''}</span><span class="today badges">${mineTag}</span></div>
-        ${day.blue ? `<div class="line"><i class="dot blue"></i><span>${names(day.blue)} <small class="count">(${st.blue})</small></span></div>` : ''}
-        ${day.orange ? `<div class="line"><i class="dot orange"></i><span>${names(day.orange)} <small class="count">(${st.orange})</small></span></div>` : ''}
-        ${away.length ? `<div class="line"><span class="lbl">חסרים</span><span class="muted">${away.map((n) => (me && n === me ? `<mark>${esc(n)}</mark>` : nm(n))).join(', ')}</span></div>` : ''}
-        ${duty.length ? `<div class="line"><span class="lbl">תורנים</span><span>${duty.map((raw) => {
-          const ps = R.people(raw, roster);
-          const t = ps.length === 1 && ps[0].person ? esc(raw).replace(esc(ps[0].person), nm(ps[0].person)) : esc(raw);
-          return me && ps.some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
-        }).join(', ')}</span></div>` : ''}
-      </button>`;
-    }
-    if (!any) h += placeholder(ymOf(dates[0]));
-    return h;
   }
 
   /* ---------- personal view ---------- */
@@ -894,7 +853,7 @@
     $tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
     const active = document.activeElement;
     if (active && active.tagName === 'SELECT' && $app.contains(active)) return; // do not close an open picker
-    $app.innerHTML = { day: renderDay, week: renderWeek, me: renderMe }[state.view]();
+    $app.innerHTML = { day: renderDay, me: renderMe }[state.view]();
   }
 
   function setMe(name) {
@@ -917,7 +876,7 @@
   /* ---------- events ---------- */
   function step(n) {
     if (state.view === 'day') state.date = addDays(state.date, n);
-    else if (state.view === 'week' ? state.wrange !== 'month' : state.range === 'week') state.date = addDays(state.date, 7 * n);
+    else if (state.range === 'week') state.date = addDays(state.date, 7 * n);
     else state.date = `${addMonths(ymOf(state.date), n)}-01`;
   }
 
@@ -974,7 +933,8 @@
     else if (act === 'setme') { setMe(state.person === state.me ? null : (state.person || state.me)); render(); }
     else if (act === 'filter') { state.filter = state.filter === el.dataset.v ? 'all' : el.dataset.v; render(); }
     else if (act === 'range') { state.range = el.dataset.v; render(); }
-    else if (act === 'wrange') { state.wrange = el.dataset.v; render(); }
+    else if (act === 'wrange') { state.wrange = el.dataset.v; LS.set('rota:wrange', state.wrange); render(); }
+    else if (act === 'step-month') { const ym = addMonths(ymOf(state.date), +el.dataset.n); state.date = ym === ymOf(todayIso()) ? todayIso() : `${ym}-01`; render(); }
     else if (act === 'refresh') { refreshVisible(true); }
     else if (act === 'settings') { openSettings(); }
     else if (act === 'close') { closeSettings(); }

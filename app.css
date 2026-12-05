@@ -403,3 +403,13 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .here .line { font-size: 15px; padding: 3px 0; }
 .here .line small { color: var(--muted); font-weight: 500; }
 .line .lbl.wide { width: 78px; }
+
+/* month calendar used to pick a day in the ward view */
+.pick { padding-top: 10px; }
+.pick-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.pick-head b { font-size: 17px; font-weight: 800; }
+.pick-head .nav { width: 40px; height: 36px; border-radius: 10px; background: var(--grey-bg); font-size: 22px; color: var(--accent); direction: ltr; }
+.cal button { border: 2px solid transparent; }
+.cal .sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.pick .cal button { padding: 7px 0; }
+.pick .legend { margin-top: 10px; }
