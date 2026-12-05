@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '33';
+  const VERSION = '34';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');

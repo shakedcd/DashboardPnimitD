@@ -268,7 +268,7 @@
 
     const p = s.persona;
     const share = [
-      `🏥 השנה ${ctx.mine ? 'שלי' : `של ${s.who}`} בפנימית ד׳ אימפריה · ${s.year}`,
+      `🏥 השנה של ${s.who} בפנימית ד׳ אימפריה · ${s.year}`,
       `📅 ${s.work} ימי עבודה (💙 ${s.blue} · 🧡 ${s.orange})`,
       `🌙 ${s.dutyTotal} תורנויות וכוננויות${s.weekendDuty ? `, ${s.weekendDuty} בסופ״ש` : ''}`,
       s.students ? `🎓 ${s.students} ימים עם סטודנטים` : '',
