@@ -202,12 +202,12 @@
 
     const p = s.persona;
     const share = [
-      `🩺 השנה ${ctx.mine ? 'שלי' : `של ${s.who}`} בפנימית ד׳ אימפריה · ${s.year}`,
-      `🏥 ${s.work} ימי עבודה (💙 ${s.blue} · 🧡 ${s.orange})`,
+      `🏥 השנה ${ctx.mine ? 'שלי' : `של ${s.who}`} בפנימית ד׳ אימפריה · ${s.year}`,
+      `📅 ${s.work} ימי עבודה (💙 ${s.blue} · 🧡 ${s.orange})`,
       `🌙 ${s.dutyTotal} תורנויות וכוננויות${s.weekendDuty ? `, ${s.weekendDuty} בסופ״ש` : ''}`,
       s.students ? `🎓 ${s.students} ימים עם סטודנטים` : '',
-      `🏖️ ${s.vacation} ימי חופש`,
-      `${p.emoji} התואר: ${p.title}`,
+      `🌴 ${s.vacation} ימי חופש`,
+      `🏆 התואר: ${p.title}`,
     ].filter(Boolean).join('\n');
     out.push({ theme: 'ink', html: `
       <p class="kicker">התואר ${yours} לשנת ${s.year}</p>

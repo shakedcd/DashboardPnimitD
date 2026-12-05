@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '20';
+  const VERSION = '21';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -118,7 +118,7 @@
         if (done) return;
         done = true; clearTimeout(timer); delete window[cb]; s.remove(); fn(v);
       };
-      window[cb] = (o) => (o && o.status === 'ok' && o.table ? fin(resolve, o.table) : fin(reject, new Error('bad')));
+      window[cb] = (o) => (o && o.status === 'ok' && o.table ? fin(resolve, Object.assign(o.table, { sig: o.sig })) : fin(reject, new Error('bad')));
       s.onerror = () => fin(reject, new Error(navigator.onLine === false ? 'offline' : 'net'));
       s.onload = () => setTimeout(() => fin(reject, new Error('private')), 0);
       const timer = setTimeout(() => fin(reject, new Error('net')), 15000);
@@ -138,6 +138,14 @@
       .then((table) => {
         const parsed = R.parseMonth(R.gvizToRows(table), ym);
         state.months[ym] = { days: parsed.days, at: Date.now() };
+        // Google does not tell a link-shared reader when the sheet was edited, so the app notices it itself:
+        // every answer carries a signature of the tab's content, and a new signature means the tab was edited.
+        if (table.sig) {
+          const sigs = LS.get('rota:sig') || {};
+          if (sigs[ym] && sigs[ym] !== table.sig) LS.set('rota:edited', Date.now());
+          if (!LS.get('rota:sig0')) LS.set('rota:sig0', Date.now());
+          if (sigs[ym] !== table.sig) { sigs[ym] = table.sig; LS.set('rota:sig', sigs); }
+        }
         LS.set(`rota:m:${ym}`, state.months[ym]);
         delete failed[ym];
         state.error = null;
@@ -291,7 +299,9 @@
 
   /** Opens WhatsApp with the text ready, so the person only picks who to send it to. */
   function whatsapp(text) {
-    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    // Invisible direction marks help on screen but show up as broken squares inside a WhatsApp message.
+    const clean = String(text).replace(/[\u2066-\u2069\u2060\u200e\u200f]/g, '');
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(clean)}`;
     if (!window.open(url, '_blank', 'noopener')) location.href = url;
   }
 
@@ -303,9 +313,12 @@
       const sameDay = t.toDateString() === new Date().toDateString();
       sub = `עודכן ${sameDay ? '' : `${t.getDate()}.${t.getMonth() + 1} `}${pad(t.getHours())}:${pad(t.getMinutes())}`;
     }
+    const stamp = (ms) => { const t = new Date(ms); return `${t.getDate()}.${t.getMonth() + 1} ${pad(t.getHours())}:${pad(t.getMinutes())}`; };
+    const edited = LS.get('rota:edited'), since = LS.get('rota:sig0');
+    const editLine = edited ? `שינוי אחרון בגיליון: ${stamp(edited)}` : since ? `לא זוהה שינוי בגיליון מאז ${stamp(since)}` : '';
     return `<header class="top">
       <img class="logo" src="icons/ichilov.png" alt="איכילוב" onerror="this.remove()">
-      <h1>פנימית ד׳ אימפריה<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
+      <h1>פנימית ד׳ אימפריה<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small>${editLine ? `<small class="edit">${esc(editLine)}</small>` : ''}</h1>
       <button class="icon-btn" data-act="search" aria-label="חיפוש שם">${ICON.search}</button>
       <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
       <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
