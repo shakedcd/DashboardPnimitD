@@ -7,7 +7,7 @@ A small phone app (installable web app) that shows the ward rota from the depart
 - **המחלקה**: the whole ward for any day. The day is picked from a week strip or a month calendar, and its teams,
   on-call doctors, absences and notes are shown below.
 - **סיכום שנה**: a year-in-review story per person, which can be shared to WhatsApp.
-- **סרטון הדרכה**: a short narrated tour (`media/tour.mp4`), recorded with fictional names.
+- **סרטון הדרכה**: a short narrated tour (`media/tour-en.mp4`), recorded with fictional names.
 
 ## How it works
 

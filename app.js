@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '28';
+  const VERSION = '29';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -818,7 +818,7 @@
     const link = `${location.origin}${location.pathname}?sheet=${state.sheet}`;
     $sheet.innerHTML = `<div class="sheet">
       <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
-      <button type="button" class="tour-btn" data-act="tour"><img src="media/tour.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של דקה באפליקציה, עם הסבר בקול</small></span></button>
+      <button type="button" class="tour-btn" data-act="tour"><img src="media/tour-en.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של דקה באפליקציה, עם הסבר בקול</small></span></button>
       <h3>מי אני</h3>
       <button type="button" class="secondary" data-act="search-me" style="margin-top:0">${state.me ? esc(state.me) + ' · החלפה' : 'בחירת שם'}</button>
       <h3>שיתוף עם הצוות</h3>
@@ -843,7 +843,7 @@
     $sheet.innerHTML = `<div class="sheet tour">
       <h2>${welcome ? 'ברוכים הבאים 👋' : 'סרטון הדרכה'} <button type="button" data-act="close">${welcome ? 'דילוג' : 'סגירה'}</button></h2>
       ${welcome ? '<p class="lead">חצי דקה שמסבירה הכול. לוחצים על הנגן כדי להתחיל.</p>' : ''}
-      <video controls playsinline preload="metadata" poster="media/tour.jpg" src="media/tour.mp4"></video>
+      <video controls playsinline preload="metadata" poster="media/tour-en.jpg" src="media/tour-en.mp4"></video>
       <p class="fine">פחות מדקה, קריינות וכתוביות באנגלית. השמות והסידורים שבסרטון בדויים.</p>
       ${welcome ? '<button type="button" class="primary wide" data-act="close">המשך לסיכום השנה שלי</button>' : ''}
     </div>`;
