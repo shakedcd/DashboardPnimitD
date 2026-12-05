@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '36';
+  const VERSION = '37';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -702,10 +702,16 @@
       }).join(', ');
       const drows = dates.map((d) => ({ d, day: bd.get(d) })).filter((x) => x.day && (x.day.ward.length || x.day.er.length || x.day.backup.length));
       if (drows.length) {
+        const pill = (cls, label, body) => (body ? `<span class="dp ${cls}"><small>${label}</small>${body}</span>` : '');
+        const rowOf = ({ d, day }) => `<button type="button" class="${d === today ? 'now' : ''} ${restCls(d)}" data-act="goto" data-date="${d}">
+            <b>${dayNum(d)}<small>${R.DAYS[dow(d)]}</small></b>
+            <span class="dps">${pill('ward', 'מחלקה', cellOf(day.ward))}${pill('er', 'מיון', cellOf(day.er))}${pill('backup', 'כונן', cellOf(day.backup))}</span></button>`;
+        // Split into weeks so the eye gets a rest; days that already passed are folded away.
+        const weeks = (list) => { let out = '', wk = ''; for (const x of list) { const w = weekStart(x.d); if (w !== wk) { wk = w; out += `<div class="wk">${fmtRange(w < dates[0] ? dates[0] : w, addDays(w, 6) > dates[dates.length - 1] ? dates[dates.length - 1] : addDays(w, 6))}</div>`; } out += rowOf(x); } return out; };
+        const past = drows.filter((x) => x.d < today), next = drows.filter((x) => x.d >= today);
         h += `<section class="card"><h2>מי בתורנות החודש</h2><div class="duties">
-          <div class="dh"><span></span><span>מחלקה</span><span>מיון</span><span>כונן</span></div>
-          ${drows.map(({ d, day }) => `<button type="button" class="${d === today ? 'now' : ''} ${d < today ? 'past' : ''} ${restCls(d)}" data-act="goto" data-date="${d}">
-            <b>${dayNum(d)}<small>${LETTER[dow(d)]}</small></b><span>${cellOf(day.ward) || '·'}</span><span>${cellOf(day.er) || '·'}</span><span>${cellOf(day.backup) || '·'}</span></button>`).join('')}
+          ${next.length ? weeks(next) : '<p class="fine">אין עוד תורנויות החודש.</p>'}
+          ${past.length ? `<details><summary>ימים שעברו (${past.length})</summary>${weeks(past)}</details>` : ''}
         </div></section>`;
       }
     }

@@ -511,15 +511,21 @@ body { background: linear-gradient(180deg, var(--bg) 0, var(--bg2) 45%, var(--bg
 .vacs em { font-style: normal; font-size: 13.5px; font-weight: 650; padding: 3px 9px; border-radius: 999px; background: var(--green-bg); color: var(--green); white-space: nowrap; }
 .vacs em.res { background: var(--red-bg); color: var(--red); }
 
-/* on-call table of the month */
-.duties { display: grid; gap: 0; }
-.duties .dh, .duties button { display: grid; grid-template-columns: 46px 1.3fr 1fr 1fr; gap: 6px; align-items: center; text-align: start; width: 100%; }
-.duties .dh { font-size: 12px; font-weight: 750; color: var(--muted); padding: 0 4px 6px; }
-.duties button { padding: 8px 4px; border-top: 1px solid var(--line); font-size: 14.5px; border-radius: 8px; }
-.duties button b { font-size: 17px; font-weight: 800; display: flex; align-items: baseline; gap: 4px; }
-.duties button b small { font-size: 11.5px; font-weight: 650; color: var(--muted); }
-.duties button span { min-width: 0; overflow-wrap: anywhere; }
-.duties button.past { opacity: .5; }
-.duties button.now { background: var(--blue-bg); opacity: 1; }
-.duties button.now b { color: var(--blue-ink); }
-.duties mark { background: var(--me); color: inherit; border-radius: 6px; padding: 1px 5px; font-weight: 750; }
+/* on-call list of the month */
+.duties .wk { font-size: 12px; font-weight: 750; color: var(--muted); margin: 16px 2px 6px; }
+.duties .wk:first-child { margin-top: 0; }
+.duties button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; padding: 9px 10px; margin-bottom: 6px; border-radius: 14px; background: var(--grey-bg); }
+.duties button > b { flex: none; width: 46px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1.05; }
+.duties button > b small { display: block; font-size: 11.5px; font-weight: 650; color: var(--muted); }
+.duties button.rest > b small { color: var(--rest-ink, var(--violet)); }
+.duties button.now { background: var(--blue-bg); box-shadow: inset 0 0 0 2px var(--blue); }
+.duties .dps { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.duties .dp { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 14.5px; font-weight: 650; background: var(--card); }
+.duties .dp small { font-size: 11px; font-weight: 800; }
+.duties .dp.ward small { color: var(--pink); }
+.duties .dp.er small { color: var(--red); }
+.duties .dp.backup small { color: var(--violet); }
+.duties mark { background: var(--me); color: inherit; border-radius: 6px; padding: 0 4px; font-weight: 800; }
+.duties details { margin-top: 10px; }
+.duties summary { cursor: pointer; font-size: 14px; font-weight: 650; color: var(--accent); padding: 6px 2px; }
+.duties details[open] summary { margin-bottom: 8px; }
