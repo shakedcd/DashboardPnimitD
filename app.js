@@ -1,7 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '17';
+  const VERSION = '18';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -285,8 +285,15 @@
   const ICON = {
     refresh: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.900M20 4v5h-5"/></svg>',
     search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>',
+    wa: '<svg viewBox="0 0 24 24"><path d="M4 20l1.300-4.200A8 8 0 1 1 8.300 19L4 20z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg>',
   };
+
+  /** Opens WhatsApp with the text ready, so the person only picks who to send it to. */
+  function whatsapp(text) {
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if (!window.open(url, '_blank', 'noopener')) location.href = url;
+  }
 
   function top() {
     const ats = Object.values(state.months).map((m) => m.at || m.savedAt || 0).filter(Boolean);
@@ -816,7 +823,10 @@
     }
     const html = `<div class="story t-${theme}">
       <div class="bars">${bars}</div>
-      <button type="button" class="x" data-act="review-close" aria-label="סגירה">✕</button>
+      <div class="chrome">
+        ${storySlides.share ? `<button type="button" class="wa" data-act="review-share" data-text="${esc(storySlides.share)}">${ICON.wa}<span>שיתוף</span></button>` : '<span></span>'}
+        <button type="button" class="x" data-act="review-close" aria-label="סגירה">✕</button>
+      </div>
       <div class="zones"><button type="button" data-act="review-prev" aria-label="הקודם"></button><button type="button" data-act="review-next" aria-label="הבא"></button></div>
       <div class="slide">${body}</div>
       ${storySlides.length && rv.i < storySlides.length - 1 ? '<p class="tap">הקשה להמשך</p>' : ''}
@@ -904,9 +914,7 @@
     else if (act === 'review-next') { reviewStep(1); }
     else if (act === 'review-prev') { reviewStep(-1); }
     else if (act === 'review-share') {
-      const text = el.dataset.text;
-      if (navigator.share) navigator.share({ text }).catch(() => {});
-      else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      whatsapp(el.dataset.text);
     }
     // A first-time choice of name opens straight into that person's year in review, as a welcome.
     else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; state.review = { who: state.me, year: reviewYear(), i: 0 }; render(); }
@@ -926,9 +934,7 @@
     else if (act === 'back-me') { state.person = state.me; state.filter = 'all'; derived = null; render(); }
     else if (act === 'hint-ok') { LS.set('rota:hint', 1); render(); }
     else if (act === 'share-week') {
-      const text = el.dataset.text;
-      if (navigator.share) navigator.share({ text }).catch(() => {});
-      else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      whatsapp(el.dataset.text);
     }
     else if (act === 'step') { step(+el.dataset.n); render(); }
     else if (act === 'goto') {

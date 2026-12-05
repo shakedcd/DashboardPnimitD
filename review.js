@@ -222,6 +222,7 @@
       </div>
       <button type="button" class="share" data-act="review-share" data-text="${e(share)}">שיתוף בוואטסאפ</button>
       <p class="lead dim small">תודה על שנה שלמה 💙🧡</p>` });
+    out.share = share; // the same summary is offered from every slide
     return out;
   }
 

@@ -389,3 +389,8 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 
 .top .logo { flex: none; width: 38px; height: 38px; object-fit: contain; background: #fff; border-radius: 10px; padding: 4px; box-shadow: var(--shadow); }
 .top h1 { font-size: 20px; white-space: nowrap; min-width: 0; }
+
+.story .chrome { position: relative; z-index: 4; display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.story .chrome .x { margin-top: 0; align-self: auto; }
+.story .wa { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 12px; border-radius: 999px; background: #25d366; color: #06301a; font-size: 14.5px; font-weight: 800; }
+.story .wa svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
