@@ -1,0 +1,609 @@
+/* Ward rota app: day / week / personal views on top of a Google Sheet. */
+(function () {
+  'use strict';
+  const R = window.Rota;
+  const $app = document.getElementById('app');
+  const $tabs = document.getElementById('tabs');
+  const $sheet = document.getElementById('sheet');
+
+  /* ---------- small helpers ---------- */
+  const LS = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
+  };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const D = (iso) => new Date(iso + 'T00:00:00Z');
+  const toIso = (d) => d.toISOString().slice(0, 10);
+  const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return toIso(d); };
+  const dow = (iso) => D(iso).getUTCDay();
+  const ymOf = (iso) => iso.slice(0, 7);
+  const addMonths = (ym, n) => {
+    let [y, m] = ym.split('-').map(Number);
+    m += n - 1; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12 + 1;
+    return `${y}-${pad(m)}`;
+  };
+  const weekStart = (iso) => addDays(iso, -dow(iso));
+  const todayIso = () => { const d = new Date(); return R.iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); };
+  const dayNum = (iso) => +iso.slice(8);
+  const monNum = (iso) => +iso.slice(5, 7);
+  const fmtShort = (iso) => `${dayNum(iso)}.${monNum(iso)}`;
+  const fmtLong = (iso) => `יום ${R.DAYS[dow(iso)]}, ${dayNum(iso)} ב${R.MONTHS[monNum(iso) - 1]}`;
+  const rel = (iso) => {
+    const diff = Math.round((D(iso) - D(todayIso())) / 864e5);
+    return { '-1': 'אתמול', 0: 'היום', 1: 'מחר', 2: 'מחרתיים' }[diff] || '';
+  };
+  const SIDE = { blue: 'צד כחול', orange: 'צד כתום' };
+  const DUTY = { ward: 'תורנות מחלקה', er: 'תורנות מיון', backup: 'כוננות' };
+  const KIND = { vacation: 'חופש', sick: 'מחלה', reserve: 'מילואים', students: 'סטודנטים', postcall: 'אחרי תורנות' };
+
+  function sheetIdFrom(text) {
+    const t = String(text || '').trim();
+    const m = t.match(/\/d\/([\w-]{20,})/) || t.match(/^([\w-]{25,})$/);
+    return m ? m[1] : null;
+  }
+
+  /* ---------- state ---------- */
+  const params = new URLSearchParams(location.search);
+  const state = {
+    sheet: sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),
+    view: 'day',
+    date: todayIso(),
+    me: LS.get('rota:me'),
+    person: null,
+    range: 'week',
+    filter: 'all',
+    months: {},
+    error: null,
+    busy: 0,
+  };
+  let derived = null;
+  const inflight = {};
+  const failed = {};
+  let seq = 0;
+
+  function rememberSheet() {
+    if (!state.sheet) return;
+    LS.set('rota:sheet', state.sheet);
+    // Keep the sheet in the address so "Add to Home Screen" and shared links carry it.
+    if (sheetIdFrom(params.get('sheet')) !== state.sheet) {
+      try { history.replaceState(null, '', `${location.pathname}?sheet=${state.sheet}`); } catch (e) { /* file:// */ }
+    }
+  }
+
+  /* ---------- data ---------- */
+  function jsonp(ym) {
+    return new Promise((resolve, reject) => {
+      const cb = `__rota${Date.now()}_${seq++}`;
+      const s = document.createElement('script');
+      let done = false;
+      const fin = (fn, v) => {
+        if (done) return;
+        done = true; clearTimeout(timer); delete window[cb]; s.remove(); fn(v);
+      };
+      window[cb] = (o) => (o && o.status === 'ok' && o.table ? fin(resolve, o.table) : fin(reject, new Error('bad')));
+      s.onerror = () => fin(reject, new Error(navigator.onLine === false ? 'offline' : 'net'));
+      s.onload = () => setTimeout(() => fin(reject, new Error('private')), 0);
+      const timer = setTimeout(() => fin(reject, new Error('net')), 15000);
+      s.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.sheet)}/gviz/tq` +
+        `?tqx=out:json;responseHandler:${cb}&headers=0&sheet=${encodeURIComponent(R.tabName(ym))}`;
+      document.head.appendChild(s);
+    });
+  }
+
+  function load(ym, force) {
+    const m = state.months[ym];
+    if (!force && m && Date.now() - m.at < 10 * 60e3) return Promise.resolve();
+    if (!force && failed[ym] && Date.now() - failed[ym] < 30e3) return Promise.resolve();
+    if (inflight[ym]) return inflight[ym];
+    state.busy++;
+    inflight[ym] = jsonp(ym)
+      .then((table) => {
+        const parsed = R.parseMonth(R.gvizToRows(table), ym);
+        state.months[ym] = { days: parsed.days, at: Date.now() };
+        LS.set(`rota:m:${ym}`, state.months[ym]);
+        delete failed[ym];
+        state.error = null;
+        derived = null;
+      })
+      .catch((e) => { failed[ym] = Date.now(); state.error = e.message || 'net'; })
+      .finally(() => { delete inflight[ym]; state.busy--; render(); });
+    return inflight[ym];
+  }
+
+  function loadCached() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith('rota:m:')) continue;
+        const v = LS.get(k);
+        // Cached data is shown straight away but always counts as stale.
+        if (v && Array.isArray(v.days)) state.months[k.slice(7)] = { days: v.days, at: 0, savedAt: v.at };
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function ensure(yms) {
+    for (const ym of yms) load(ym);
+  }
+
+  function derive() {
+    if (derived) return derived;
+    const days = [];
+    for (const ym of Object.keys(state.months).sort()) days.push(...state.months[ym].days);
+    const byDate = new Map(days.map((d) => [d.date, d]));
+    const roster = R.buildRoster(days, [state.me, state.person]);
+    const recent = new Set();
+    const today = todayIso();
+    const from = addDays(today, -31), to = addDays(today, 45);
+    for (const d of days) {
+      if (d.date < from || d.date > to) continue;
+      for (const raw of [d.blue, d.orange, ...d.ward, ...d.er, ...d.backup]) {
+        for (const p of R.people(raw, roster)) if (p.person) recent.add(p.person);
+      }
+      for (const it of R.dayItems(d, roster)) it.people.forEach((p) => recent.add(p));
+    }
+    derived = { byDate, roster, recent };
+    return derived;
+  }
+
+  const monthState = (ym) => {
+    const m = state.months[ym];
+    if (m) return m.days.length ? 'ok' : 'missing';
+    return failed[ym] && !inflight[ym] ? 'failed' : 'loading';
+  };
+
+  /* ---------- shared pieces ---------- */
+  const ICON = {
+    refresh: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.900M20 4v5h-5"/></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg>',
+  };
+
+  function top() {
+    const ats = Object.values(state.months).map((m) => m.at || m.savedAt || 0).filter(Boolean);
+    let sub = '';
+    if (ats.length) {
+      const t = new Date(Math.max(...ats));
+      const sameDay = t.toDateString() === new Date().toDateString();
+      sub = `עודכן ${sameDay ? '' : `${t.getDate()}.${t.getMonth() + 1} `}${pad(t.getHours())}:${pad(t.getMinutes())}`;
+    }
+    return `<header class="top">
+      <h1>פנימית ד׳<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
+      <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
+      <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
+    </header>${banner()}`;
+  }
+
+  function banner() {
+    if (!state.error || state.busy) return '';
+    const hasData = Object.values(state.months).some((m) => m.days.length);
+    const msg = {
+      private: 'אין גישה לגיליון. צריך שהשיתוף שלו יהיה "כל מי שיש לו את הקישור".',
+      bad: 'הגיליון לא נמצא. כדאי לבדוק את הקישור בהגדרות.',
+      offline: 'אין חיבור לאינטרנט.',
+      net: 'לא הצלחתי להתחבר לגיליון.',
+    }[state.error] || 'לא הצלחתי להתחבר לגיליון.';
+    return `<div class="banner">${msg}${hasData ? ' מוצג הסידור האחרון שנשמר.' : ''}</div>`;
+  }
+
+  function datebar(title, sub, withPicker) {
+    return `<nav class="datebar">
+      <button class="nav" data-act="step" data-n="-1" aria-label="הקודם">›</button>
+      <div class="cur"><b>${esc(title)}</b><span>${esc(sub || ' ')}</span>
+        ${withPicker ? `<input type="date" value="${state.date}" data-act="pick" aria-label="בחירת תאריך">` : ''}</div>
+      <button class="nav" data-act="step" data-n="1" aria-label="הבא">‹</button>
+    </nav>`;
+  }
+
+  const seg = (items) => `<div class="seg">${items.map((i) => `<button type="button" class="${i.on ? 'on' : ''}" ${i.attrs}>${esc(i.label)}</button>`).join('')}</div>`;
+
+  function holiday(day) {
+    if (!day || !day.label) return '';
+    const base = R.DAYS.find((d) => day.label.startsWith(d));
+    return base ? day.label.slice(base.length).replace(/^[\s\-–־]+/, '') : '';
+  }
+
+  function chip(m, side, me) {
+    const cls = `chip ${side || ''} ${m.person && m.person === me ? 'me' : ''}`;
+    const note = m.note ? `<small>${esc(m.note)}</small>` : '';
+    const label = esc(m.person || m.name);
+    return m.person
+      ? `<button type="button" class="${cls}" data-act="person" data-p="${esc(m.person)}">${label}${note}</button>`
+      : `<span class="${cls}">${label}${note}</span>`;
+  }
+
+  function placeholder(ym) {
+    const st = monthState(ym);
+    if (st === 'loading') return '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    if (st === 'failed') return '<div class="card empty">לא הצלחתי לטעון את הסידור.<br><button class="primary" data-act="refresh">לנסות שוב</button></div>';
+    return `<div class="card empty">עדיין אין סידור ל${R.tabName(ym)}.</div>`;
+  }
+
+  /* ---------- day view ---------- */
+  function myCard(day, who, title) {
+    const { roster } = derive();
+    const pd = R.personDay(day, who, roster);
+    const vac = pd.items.find((i) => i.kind === 'vacation' || i.kind === 'sick' || i.kind === 'reserve');
+    let big;
+    if (pd.side) big = SIDE[pd.side] + (pd.note ? ` (${pd.note})` : '');
+    else if (vac) big = KIND[vac.kind];
+    else if (pd.oncall.length) big = DUTY[pd.oncall[0].type];
+    else if (pd.items.length) big = pd.items[0].text;
+    else big = 'אין שיבוץ';
+    const mates = pd.mates.map((m) => m.person || m.name);
+    const tags = [
+      ...pd.oncall.map((o) => DUTY[o.type] + (o.raw.replace(/\s/g, '') !== who.replace(/\s/g, '') ? ` · ${o.raw}` : '')),
+      ...pd.items.map((i) => i.text),
+    ].filter((t) => t !== big);
+    return `<section class="card mine-card">
+      <h2>${esc(title)}</h2>
+      <div class="big">${esc(big)}</div>
+      ${mates.length ? `<div class="sub">עם ${esc(mates.join(', '))}</div>` : ''}
+      ${tags.length ? `<div class="rows">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+    </section>`;
+  }
+
+  function dayBody(day) {
+    const { roster } = derive();
+    const me = state.me;
+    let h = '';
+    if (me) h += myCard(day, me, `${me} · ${rel(day.date) || fmtShort(day.date)}`);
+    for (const side of ['blue', 'orange']) {
+      const ms = R.people(day[side], roster);
+      if (!ms.length) continue;
+      h += `<section class="card side-${side}">
+        <h2><i class="dot ${side}"></i>${SIDE[side]}<span class="count">${ms.length}</span></h2>
+        <div class="chips">${ms.map((m) => chip(m, side, me)).join('')}</div>
+      </section>`;
+    }
+    const cell = (type, label) => {
+      const list = day[type];
+      const body = list.length
+        ? list.map((raw) => {
+          const ps = R.people(raw, roster);
+          const p = ps.length === 1 ? ps[0].person : null;
+          const mine = me && ps.some((x) => x.person === me) ? 'mine' : '';
+          return p
+            ? `<button type="button" class="${mine}" data-act="person" data-p="${esc(p)}">${esc(raw)}</button>`
+            : `<em class="${mine}" style="color:inherit;font-weight:700">${esc(raw)}</em>`;
+        }).join('')
+        : '<em>—</em>';
+      return `<div><span>${label}</span>${body}</div>`;
+    };
+    if (day.ward.length || day.er.length || day.backup.length) {
+      h += `<section class="card"><h2>תורנים וכונן</h2>
+        <div class="duty">${cell('ward', 'מחלקה')}${cell('er', 'מיון')}${cell('backup', 'כונן')}</div></section>`;
+    }
+    const items = R.dayItems(day, roster);
+    if (items.length) {
+      h += `<section class="card"><h2>הערות</h2><ul class="notes">${items.map((it) => `
+        <li class="${me && it.people.includes(me) ? 'mine' : ''}">
+          ${KIND[it.kind] ? `<span class="tag ${it.kind}">${KIND[it.kind]}</span>` : ''}<span>${esc(it.text)}</span>
+        </li>`).join('')}</ul></section>`;
+    }
+    return h || '<div class="card empty">אין שיבוצים ביום הזה.</div>';
+  }
+
+  function renderDay() {
+    const { byDate } = derive();
+    const date = state.date;
+    ensure([ymOf(date)]);
+    const day = byDate.get(date);
+    const today = todayIso();
+    const sub = [rel(date), holiday(day)].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
+    return top() + datebar(fmtLong(date), sub, true) +
+      seg([-1, 0, 1].map((n) => ({ label: ['אתמול', 'היום', 'מחר'][n + 1], on: date === addDays(today, n), attrs: `data-act="goto" data-date="${addDays(today, n)}"` }))) +
+      (day ? dayBody(day) : placeholder(ymOf(date)));
+  }
+
+  /* ---------- week view ---------- */
+  function renderWeek() {
+    const { byDate, roster } = derive();
+    const start = weekStart(state.date);
+    const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    ensure([...new Set(dates.map(ymOf))]);
+    const today = todayIso();
+    const thisWeek = weekStart(today);
+    const diff = Math.round((D(start) - D(thisWeek)) / (7 * 864e5));
+    const sub = { '-1': 'שבוע שעבר', 0: 'השבוע', 1: 'שבוע הבא' }[diff] || '';
+    const me = state.me;
+    const names = (raw) => R.people(raw, roster).map((m) => {
+      const n = esc(m.person || m.name);
+      return me && m.person === me ? `<mark>${n}</mark>` : n;
+    }).join(', ');
+    let h = top() + datebar(`${fmtShort(dates[0])} – ${fmtShort(dates[6])}`, sub, false) +
+      seg([0, 1].map((n) => ({ label: ['השבוע', 'שבוע הבא'][n], on: diff === n, attrs: `data-act="goto" data-date="${addDays(today, 7 * n)}" data-keep="1"` })));
+    let any = false;
+    for (const date of dates) {
+      const day = byDate.get(date);
+      if (!day) continue;
+      any = true;
+      let mineTag = '';
+      if (me) {
+        const pd = R.personDay(day, me, roster);
+        const off = pd.items.find((i) => KIND[i.kind] && i.kind !== 'postcall' && i.kind !== 'students');
+        if (pd.side) mineTag += `<span class="tag ${pd.side}">${SIDE[pd.side]}</span>`;
+        pd.oncall.forEach((o) => { mineTag += `<span class="tag duty-tag">${DUTY[o.type]}</span>`; });
+        if (off) mineTag += `<span class="tag ${off.kind}">${KIND[off.kind]}</span>`;
+      }
+      const duty = [...day.ward, ...day.er.map((x) => `${x} (מיון)`), ...day.backup.map((x) => `${x} (כונן)`)];
+      const hol = holiday(day);
+      h += `<button type="button" class="card wday ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
+        <div class="head"><b>יום ${R.DAYS[dow(date)]}</b><span>${fmtShort(date)}${hol ? ` · ${esc(hol)}` : ''}</span><span class="today badges">${mineTag}</span></div>
+        ${day.blue ? `<div class="line"><i class="dot blue"></i><span>${names(day.blue)}</span></div>` : ''}
+        ${day.orange ? `<div class="line"><i class="dot orange"></i><span>${names(day.orange)}</span></div>` : ''}
+        ${duty.length ? `<div class="line"><span class="lbl">תורנים</span><span>${duty.map((raw) => {
+          const t = esc(raw);
+          return me && R.people(raw, roster).some((m) => m.person === me) ? `<mark>${t}</mark>` : t;
+        }).join(', ')}</span></div>` : ''}
+      </button>`;
+    }
+    if (!any) h += placeholder(ymOf(dates[0]));
+    return h;
+  }
+
+  /* ---------- personal view ---------- */
+  function personOptions(selected) {
+    const { roster, recent } = derive();
+    const opt = (n) => `<option value="${esc(n)}" ${n === selected ? 'selected' : ''}>${esc(n)}</option>`;
+    const now = roster.names.filter((n) => recent.has(n) || n === selected || n === state.me);
+    const old = roster.names.filter((n) => !now.includes(n));
+    return `<option value="" ${selected ? '' : 'selected'} disabled>בחירת שם…</option>
+      ${now.map(opt).join('')}
+      ${old.length ? `<optgroup label="לא בסידור הנוכחי">${old.map(opt).join('')}</optgroup>` : ''}
+      <option value="__other">שם אחר…</option>`;
+  }
+
+  function renderMe() {
+    const { byDate, roster } = derive();
+    const who = state.person || state.me;
+    const today = todayIso();
+    let dates, title, sub;
+    if (state.range === 'week') {
+      const start = weekStart(state.date);
+      dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+      const diff = Math.round((D(start) - D(weekStart(today))) / (7 * 864e5));
+      title = `${fmtShort(dates[0])} – ${fmtShort(dates[6])}`;
+      sub = { '-1': 'שבוע שעבר', 0: 'השבוע', 1: 'שבוע הבא' }[diff] || '';
+    } else {
+      const ym = ymOf(state.date);
+      const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
+      dates = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
+      title = R.tabName(ym);
+      sub = ym === ymOf(today) ? 'החודש' : '';
+    }
+    ensure([...new Set(dates.map(ymOf))]);
+
+    let h = top() + `<div class="who">
+        <select data-act="choose" aria-label="בחירת שם">${personOptions(who)}</select>
+        ${who ? `<button type="button" data-act="setme" class="${who === state.me ? 'on' : ''}">${who === state.me ? '★ זה אני' : 'זה אני'}</button>` : ''}
+      </div>`;
+    if (!who) {
+      ensure([ymOf(today)]);
+      return h + '<div class="card empty">בוחרים שם מהרשימה כדי לראות את הסידור האישי.<br>אחרי לחיצה על "זה אני" השם יסומן בכל המסכים.</div>';
+    }
+    h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
+      datebar(title, sub, false);
+
+    const rows = dates.map((date) => ({ date, day: byDate.get(date) })).map((r) => ({ ...r, pd: r.day ? R.personDay(r.day, who, roster) : null }));
+    const has = {
+      work: (r) => r.pd && !!r.pd.side,
+      duty: (r) => r.pd && r.pd.oncall.length > 0,
+      vacation: (r) => r.pd && r.pd.items.some((i) => i.kind === 'vacation'),
+      students: (r) => r.pd && r.pd.items.some((i) => i.kind === 'students'),
+    };
+    const tiles = [['work', 'ימי צוות'], ['duty', 'תורנויות'], ['vacation', 'ימי חופש'], ['students', 'סטודנטים']];
+    h += `<div class="stats">${tiles.map(([k, label]) => `
+      <button type="button" class="${state.filter === k ? 'on' : ''}" data-act="filter" data-v="${k}"><b>${rows.filter(has[k]).length}</b><span>${label}</span></button>`).join('')}</div>`;
+
+    const shown = state.filter === 'all' ? rows : rows.filter(has[state.filter]);
+    if (!rows.some((r) => r.day)) return h + placeholder(ymOf(dates[0]));
+    if (!shown.length) return h + '<div class="card empty">אין ימים כאלה בטווח הזה.</div>';
+    h += `<section class="card">${shown.map(({ date, day, pd }) => {
+      let badges = '', texts = '', withLine = '';
+      if (pd) {
+        if (pd.side) badges += `<span class="tag ${pd.side}">${SIDE[pd.side]}${pd.note ? ` · ${esc(pd.note)}` : ''}</span>`;
+        pd.oncall.forEach((o) => { badges += `<span class="tag duty-tag">${DUTY[o.type]}</span>`; });
+        pd.items.forEach((i) => {
+          if (KIND[i.kind]) badges += `<span class="tag ${i.kind}">${KIND[i.kind]}</span>`;
+          texts += `<div class="txt">${esc(i.text)}</div>`;
+        });
+        if (pd.mates.length) withLine = `<div class="with">עם ${esc(pd.mates.map((m) => m.person || m.name).join(', '))}</div>`;
+      }
+      const off = !pd || pd.empty;
+      const hol = holiday(day);
+      return `<button type="button" class="prow ${off ? 'off' : ''} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
+        <div class="d"><b>${dayNum(date)}</b><span>${R.DAYS[dow(date)]}</span></div>
+        <div class="c">${badges ? `<div class="badges">${badges}</div>` : ''}${texts}${withLine}
+          ${off ? `<div class="with">${day ? 'אין שיבוץ' : 'אין סידור'}${hol ? ` · ${esc(hol)}` : ''}</div>` : ''}</div>
+      </button>`;
+    }).join('')}</section>`;
+    return h;
+  }
+
+  /* ---------- setup & settings ---------- */
+  function renderSetup(err) {
+    $tabs.hidden = true;
+    $app.innerHTML = `<div class="setup">
+      <img src="icons/icon-192.png" alt="">
+      <h1>סידור פנימית ד׳</h1>
+      <p>מדביקים פעם אחת את הקישור לגיליון הסידור (זה מקבוצת הוואטסאפ), וזהו.</p>
+      <form data-act="setup">
+        <input class="field" name="link" inputmode="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…" required>
+        <button class="primary" type="submit">המשך</button>
+        ${err ? `<div class="err">${esc(err)}</div>` : ''}
+      </form>
+    </div>`;
+  }
+
+  function openSettings() {
+    const link = `${location.origin}${location.pathname}?sheet=${state.sheet}`;
+    $sheet.innerHTML = `<div class="sheet">
+      <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
+      <h3>מי אני</h3>
+      <select data-act="me-select">${personOptions(state.me)}</select>
+      <h3>שיתוף עם הצוות</h3>
+      <button type="button" class="secondary" data-act="share" data-link="${esc(link)}">שיתוף קישור לאפליקציה</button>
+      <h3>הוספה למסך הבית</h3>
+      <ol>
+        <li>אייפון: בספארי לוחצים על כפתור השיתוף ואז "הוסף למסך הבית".</li>
+        <li>אנדרואיד: בכרום פותחים את התפריט (⋮) ואז "הוספה למסך הבית" או "התקנת האפליקציה".</li>
+      </ol>
+      <h3>מקור הנתונים</h3>
+      <button type="button" class="secondary" data-act="open-sheet">פתיחת הגיליון המקורי</button>
+      <button type="button" class="secondary" data-act="reset">החלפת גיליון</button>
+      <p class="fine">הנתונים נקראים ישירות מהגיליון בכל פתיחה, ונשמרים במכשיר כדי שהאפליקציה תעבוד גם בלי קליטה.</p>
+    </div>`;
+    if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', '');
+  }
+  const closeSettings = () => { if ($sheet.open) $sheet.close(); };
+
+  /* ---------- render ---------- */
+  function render() {
+    if (!state.sheet) { renderSetup(); return; }
+    $tabs.hidden = false;
+    $tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+    const active = document.activeElement;
+    if (active && active.tagName === 'SELECT' && $app.contains(active)) return; // do not close an open picker
+    $app.innerHTML = { day: renderDay, week: renderWeek, me: renderMe }[state.view]();
+  }
+
+  function setMe(name) {
+    state.me = name || null;
+    if (state.me) LS.set('rota:me', state.me); else LS.del('rota:me');
+    derived = null;
+  }
+
+  function pickName(value, then) {
+    if (value === '__other') {
+      const typed = (prompt('השם כפי שהוא מופיע בסידור:') || '').trim();
+      if (!typed) { render(); return; }
+      value = typed;
+    }
+    then(value);
+  }
+
+  function refreshVisible(force) {
+    const today = ymOf(todayIso());
+    const yms = new Set([ymOf(state.date), today, addMonths(today, 1), addMonths(today, -1)]);
+    if (state.view !== 'day') {
+      const s = weekStart(state.date);
+      yms.add(ymOf(s)); yms.add(ymOf(addDays(s, 6)));
+    }
+    yms.forEach((ym) => load(ym, force));
+    render();
+  }
+
+  /* ---------- events ---------- */
+  function step(n) {
+    if (state.view === 'day') state.date = addDays(state.date, n);
+    else if (state.view === 'week' || state.range === 'week') state.date = addDays(state.date, 7 * n);
+    else state.date = `${addMonths(ymOf(state.date), n)}-01`;
+  }
+
+  document.addEventListener('click', (e) => {
+    const tab = e.target.closest('#tabs button');
+    if (tab) {
+      if (state.view === tab.dataset.view && state.view !== 'me') state.date = todayIso();
+      state.view = tab.dataset.view;
+      if (state.view === 'me' && !state.person) state.person = state.me;
+      window.scrollTo(0, 0);
+      render();
+      return;
+    }
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    if (act === 'step') { step(+el.dataset.n); render(); }
+    else if (act === 'goto') {
+      state.date = el.dataset.date;
+      if (!el.dataset.keep) { state.view = 'day'; window.scrollTo(0, 0); }
+      render();
+    }
+    else if (act === 'person') { state.person = el.dataset.p; state.view = 'me'; state.filter = 'all'; derived = null; window.scrollTo(0, 0); render(); }
+    else if (act === 'setme') { setMe(state.person === state.me ? null : (state.person || state.me)); render(); }
+    else if (act === 'filter') { state.filter = state.filter === el.dataset.v ? 'all' : el.dataset.v; render(); }
+    else if (act === 'range') { state.range = el.dataset.v; render(); }
+    else if (act === 'refresh') { refreshVisible(true); }
+    else if (act === 'settings') { openSettings(); }
+    else if (act === 'close') { closeSettings(); }
+    else if (act === 'open-sheet') { window.open(`https://docs.google.com/spreadsheets/d/${state.sheet}/edit`, '_blank', 'noopener'); }
+    else if (act === 'reset') {
+      if (!confirm('להחליף את הגיליון? הסידור השמור במכשיר יימחק.')) return;
+      Object.keys(state.months).forEach((ym) => LS.del(`rota:m:${ym}`));
+      LS.del('rota:sheet');
+      state.sheet = null; state.months = {}; derived = null;
+      try { history.replaceState(null, '', location.pathname); } catch (err) { /* ignore */ }
+      closeSettings(); render();
+    }
+    else if (act === 'share') {
+      const url = el.dataset.link;
+      const done = () => { el.textContent = 'הקישור הועתק ✓'; };
+      if (navigator.share) navigator.share({ title: 'סידור פנימית ד׳', url }).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt('הקישור:', url));
+      else prompt('הקישור:', url);
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    if (el.dataset.act === 'pick' && el.value) { state.date = el.value; render(); }
+    else if (el.dataset.act === 'choose') {
+      el.blur();
+      pickName(el.value, (v) => { state.person = v; state.filter = 'all'; derived = null; render(); });
+    } else if (el.dataset.act === 'me-select') {
+      pickName(el.value, (v) => { setMe(v); state.person = v; closeSettings(); render(); });
+    }
+  });
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-act="setup"]');
+    if (!form) return;
+    e.preventDefault();
+    const id = sheetIdFrom(form.link.value);
+    if (!id) { renderSetup('זה לא נראה כמו קישור לגיליון של גוגל. צריך את הקישור המלא מהוואטסאפ.'); return; }
+    state.sheet = id;
+    rememberSheet();
+    refreshVisible(true);
+  });
+
+  $sheet.addEventListener('click', (e) => { if (e.target === $sheet) closeSettings(); });
+
+  // Swipe between days / weeks. In a right-to-left layout "next" comes from the left.
+  let touch = null;
+  $app.addEventListener('touchstart', (e) => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
+  $app.addEventListener('touchend', (e) => {
+    if (!touch || !state.sheet) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 45) return;
+    step(dx > 0 ? 1 : -1);
+    render();
+  }, { passive: true });
+
+  // Coming back to the app after a while: jump to today and fetch fresh data.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!state.sheet) return;
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) { state.date = todayIso(); state.view = 'day'; }
+    refreshVisible(Date.now() - hiddenAt > 60e3);
+  });
+  window.addEventListener('online', () => state.sheet && refreshVisible(true));
+
+  /* ---------- start ---------- */
+  if (state.sheet) {
+    rememberSheet();
+    loadCached();
+    refreshVisible(true);
+  } else {
+    render();
+  }
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
