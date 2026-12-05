@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const R = window.Rota;
+  const H = window.Holidays;
   const $app = document.getElementById('app');
   const $tabs = document.getElementById('tabs');
   const $sheet = document.getElementById('sheet');
@@ -52,7 +53,10 @@
     let cls = off ? off.kind : pd.side || (duty ? 'duty' : 'off');
     if (!parts.length) {
       if (pd.items.length) { parts.push(pd.items[0].text); cls = 'other'; }
-      else parts.push(dow(date) >= 5 ? 'סוף שבוע' : 'לא מופיע/ה בסידור');
+      else {
+        const hol = H.of(date);
+        parts.push(hol && hol.off ? `${hol.name} · שבתון` : H.rest(date) ? 'שבתון' : 'לא מופיע/ה בסידור');
+      }
     }
     return { cls, text: parts.join(' · '), duty };
   }
@@ -250,11 +254,17 @@
 
   const seg = (items) => `<div class="seg">${items.map((i) => `<button type="button" class="${i.on ? 'on' : ''}" ${i.attrs}>${esc(i.label)}</button>`).join('')}</div>`;
 
-  function holiday(day) {
+  /** Holiday name for a date: from the Hebrew calendar, else whatever the sheet wrote next to the weekday. */
+  function holiday(day, date) {
+    const hol = H.of(date || (day && day.date));
+    if (hol) return hol.name;
     if (!day || !day.label) return '';
     const base = R.DAYS.find((d) => day.label.startsWith(d));
-    return base ? day.label.slice(base.length).replace(/^[\s\-–־]+/, '') : '';
+    const extra = base ? day.label.slice(base.length).replace(/^[\s\-–־]+/, '') : '';
+    return extra === 'ללא' ? '' : extra;
   }
+  const restCls = (date) => (H.rest(date) ? 'rest' : '');
+  const holMark = (date) => (H.of(date) ? '<i class="hol" title="חג"></i>' : '');
 
   function chip(m, side, me) {
     const cls = `chip ${side || ''} ${m.person && m.person === me ? 'me' : ''}`;
@@ -355,13 +365,27 @@
       const d = addDays(start, i);
       const day = byDate.get(d);
       const st = me && day ? statusOf(R.personDay(day, me, roster), d) : { cls: 'plain', text: '', duty: false };
-      return `<button type="button" class="st-${st.cls} ${d === date ? 'sel' : ''} ${d === today ? 'now' : ''}" data-act="goto" data-date="${d}" aria-label="${fmtLong(d)}${st.text ? ` · ${esc(st.text)}` : ''}">
-        <span>${LETTER[i]}</span><b>${dayNum(d)}</b>${st.duty ? '<i class="moon" title="תורנות"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}
+      return `<button type="button" class="st-${st.cls} ${restCls(d)} ${d === date ? 'sel' : ''} ${d === today ? 'now' : ''}" data-act="goto" data-date="${d}" aria-label="${fmtLong(d)}${st.text ? ` · ${esc(st.text)}` : ''}">
+        <span>${LETTER[i]}</span><b>${dayNum(d)}</b>${holMark(d)}${st.duty ? '<i class="moon" title="תורנות"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}
       </button>`;
     }).join('');
-    const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
+    const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
       : (date !== today ? `<div class="legend"><button type="button" class="pill" data-act="goto" data-date="${today}">חזרה להיום</button></div>` : '');
     return `<div class="strip">${cells}</div>${legend}`;
+  }
+
+  /** "12-13.9 ראש השנה" lines for the holidays inside a list of dates. */
+  function holidayList(dates) {
+    const runs = [];
+    for (const d of dates) {
+      const hol = H.of(d);
+      if (!hol) continue;
+      const last = runs[runs.length - 1];
+      if (last && last.name === hol.name && addDays(last.end, 1) === d) last.end = d;
+      else runs.push({ name: hol.name, start: d, end: d, off: hol.off });
+    }
+    if (!runs.length) return '';
+    return `<ul class="hols">${runs.map((r) => `<li><b>${r.start === r.end ? fmtShort(r.start) : `${dayNum(r.start)}–${fmtShort(r.end)}`}</b>${esc(r.name)}${r.off ? ' <span class="tag">שבתון</span>' : ''}</li>`).join('')}</ul>`;
   }
 
   function changeBanner(date) {
@@ -410,7 +434,7 @@
     ensure([ymOf(date)]);
     const day = byDate.get(date);
     const today = todayIso();
-    const sub = [rel(date), holiday(day)].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
+    const sub = [rel(date), holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
     ensure([ymOf(weekStart(date)), ymOf(addDays(weekStart(date), 6))]);
     return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) +
       (day ? dayBody(day) : placeholder(ymOf(date)));
@@ -447,8 +471,8 @@
         if (off) mineTag += `<span class="tag ${off.kind}">${KIND[off.kind]}</span>`;
       }
       const duty = [...day.ward, ...day.er.map((x) => `${x} (מיון)`), ...day.backup.map((x) => `${x} (כונן)`)];
-      const hol = holiday(day);
-      h += `<button type="button" class="card wday ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
+      const hol = [holiday(day, date), H.rest(date) ? 'שבתון' : ''].filter(Boolean).join(' · ');
+      h += `<button type="button" class="card wday ${restCls(date)} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
         <div class="head"><b>יום ${R.DAYS[dow(date)]}</b><span>${fmtShort(date)}${hol ? ` · ${esc(hol)}` : ''}</span><span class="today badges">${mineTag}</span></div>
         ${day.blue ? `<div class="line"><i class="dot blue"></i><span>${names(day.blue)}</span></div>` : ''}
         ${day.orange ? `<div class="line"><i class="dot orange"></i><span>${names(day.orange)}</span></div>` : ''}
@@ -522,13 +546,14 @@
     const month = state.range === 'month';
     if (month) {
       const blanks = '<span></span>'.repeat(dow(dates[0]));
-      h += `<section class="card"><div class="cal head">${LETTER.map((l) => `<span>${l}</span>`).join('')}</div>
+      h += `<section class="card"><div class="cal head">${LETTER.map((l, i) => `<span class="${i >= 5 ? 'rest' : ''}">${l}</span>`).join('')}</div>
         <div class="cal">${blanks}${rows.map((r) => {
           const st = statusOf(r.pd, r.date);
           const dim = state.filter !== 'all' && !has[state.filter](r) ? 'dim' : '';
-          return `<button type="button" class="st-${st.cls} ${dim} ${r.date === today ? 'now' : ''}" data-act="goto" data-date="${r.date}" aria-label="${fmtLong(r.date)} · ${esc(st.text)}"><b>${dayNum(r.date)}</b>${st.duty ? '<i class="moon"></i>' : ''}${r.pd && r.pd.items.some((i) => i.kind === 'students') ? '<i class="stud"></i>' : ''}</button>`;
+          return `<button type="button" class="st-${st.cls} ${restCls(r.date)} ${dim} ${r.date === today ? 'now' : ''}" data-act="goto" data-date="${r.date}" aria-label="${fmtLong(r.date)} · ${esc(st.text)}"><b>${dayNum(r.date)}</b>${holMark(r.date)}${st.duty ? '<i class="moon"></i>' : ''}${r.pd && r.pd.items.some((i) => i.kind === 'students') ? '<i class="stud"></i>' : ''}</button>`;
         }).join('')}</div>
-        <div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="stud"></i>סטודנטים</span></div>
+        <div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="stud"></i>סטודנטים</span><span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span></div>
+        ${holidayList(dates)}
       </section>`;
     }
     // In a month the calendar already shows plain team days, so the list keeps only what needs words.
@@ -548,11 +573,11 @@
         if (pd.mates.length) withLine = `<div class="with">עם ${esc(pd.mates.map((m) => m.person || m.name).join(', '))}</div>`;
       }
       const off = !pd || pd.empty;
-      const hol = holiday(day);
-      return `<button type="button" class="prow ${off ? 'off' : ''} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
+      const hol = holiday(day, date);
+      return `<button type="button" class="prow ${restCls(date)} ${off ? 'off' : ''} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
         <div class="d"><b>${dayNum(date)}</b><span>${R.DAYS[dow(date)]}</span></div>
         <div class="c">${badges ? `<div class="badges">${badges}</div>` : ''}${texts}${withLine}
-          ${off ? `<div class="with">${esc(statusOf(pd, date).text)}${hol ? ` · ${esc(hol)}` : ''}</div>` : ''}</div>
+          ${off ? `<div class="with">${esc(statusOf(pd, date).text)}${hol && !statusOf(pd, date).text.includes(hol) ? ` · ${esc(hol)}` : ''}</div>` : (hol ? `<div class="with">${esc(hol)}</div>` : '')}</div>
       </button>`;
     }).join('')}</section>`;
     if (!month) {

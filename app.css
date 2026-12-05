@@ -267,3 +267,19 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .names button { background: var(--card); box-shadow: var(--shadow); border-radius: 14px; padding: 14px 4px; font-size: 17px; font-weight: 700; }
 .names button:active { background: var(--me); }
 .link { color: var(--muted); font-size: 14px; text-decoration: underline; padding: 10px; }
+
+/* ---- holidays and rest days (Friday, Saturday, official holidays) ---- */
+:root { --rest: #e9e6f3; --rest-ink: #6b5fa0; --gold: #c48a00; }
+@media (prefers-color-scheme: dark) { :root { --rest: #26233a; --rest-ink: #a79bd6; --gold: #f0c04a; } }
+.strip button.rest.st-plain, .strip button.rest.st-off, .strip button.rest.st-none, .strip button.rest.st-other,
+.cal button.rest.st-off, .cal button.rest.st-none, .cal button.rest.st-other { background: var(--rest) !important; box-shadow: none; }
+.strip button.rest span, .cal.head .rest { color: var(--rest-ink); font-weight: 750; }
+.strip button.rest.st-off b, .strip button.rest.st-plain b, .cal button.rest.st-off b { color: var(--rest-ink); font-weight: 600; }
+.hol { position: absolute; bottom: 3px; inset-inline-end: 5px; width: 8px; height: 8px; background: var(--gold); transform: rotate(45deg); border-radius: 1.5px; }
+.legend .hol { position: static; }
+.restkey { width: 12px; height: 12px; border-radius: 4px; background: var(--rest); border: 1px solid var(--rest-ink); }
+.card.wday.rest { background: color-mix(in srgb, var(--card) 55%, var(--rest)); }
+.prow.rest .d span { color: var(--rest-ink); font-weight: 700; }
+.hols { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); font-size: 14px; }
+.hols li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.hols b { min-width: 62px; font-weight: 750; }
