@@ -20,6 +20,10 @@
 <body>
   <div id="app" aria-live="polite"></div>
   <nav id="tabs" class="tabs" hidden>
+    <button data-view="me" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.500 2 7.500 6"/></svg>
+      <span>הסידור שלי</span>
+    </button>
     <button data-view="day" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6" class="fill"/></svg>
       <span>יום</span>
@@ -27,10 +31,6 @@
     <button data-view="week" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 14h9M7.5 17h6"/></svg>
       <span>שבוע</span>
-    </button>
-    <button data-view="me" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.500 2 7.500 6"/></svg>
-      <span>הסידור שלי</span>
     </button>
   </nav>
   <dialog id="sheet"></dialog>

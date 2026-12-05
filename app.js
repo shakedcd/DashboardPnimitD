@@ -73,10 +73,10 @@
   const params = new URLSearchParams(location.search);
   const state = {
     sheet: sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),
-    view: 'day',
+    view: LS.get('rota:me') ? 'me' : 'day', // with a name chosen the app opens on "הסידור שלי"
     date: todayIso(),
     me: LS.get('rota:me'),
-    person: null,
+    person: LS.get('rota:me'),
     range: 'week',
     filter: 'all',
     months: {},
@@ -585,6 +585,7 @@
       ensure([ymOf(today)]);
       return h + '<div class="card empty">בוחרים שם מהרשימה כדי לראות את הסידור האישי.<br>אחרי לחיצה על "זה אני" השם יסומן בכל המסכים.</div>';
     }
+    if (who === state.me) h += changeBanner('') + nextUp() + installHint();
     h += reviewCard(who);
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
       datebar(title, sub, false);
@@ -871,13 +872,13 @@
       if (navigator.share) navigator.share({ text }).catch(() => {});
       else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     }
-    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; render(); }
+    else if (act === 'i-am') { setMe(el.dataset.p); state.person = state.me; state.view = 'me'; render(); }
     else if (act === 'search') { openPicker('view'); }
     else if (act === 'search-me') { openPicker('me'); }
     else if (act === 'pick-name') {
       const v = el.dataset.p;
       if ($sheet.dataset.mode === 'me') setMe(v);
-      else { state.view = 'me'; window.scrollTo(0, 0); }
+      state.view = 'me'; window.scrollTo(0, 0);
       state.person = v; state.filter = 'all'; derived = null;
       closeSettings(); render();
     }
@@ -970,7 +971,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
-    if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) { state.date = todayIso(); state.view = 'day'; }
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
+      state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.person = state.me; state.filter = 'all'; derived = null;
+    }
     refreshVisible(Date.now() - hiddenAt > 60e3);
   });
   window.addEventListener('online', () => state.sheet && refreshVisible(true));
