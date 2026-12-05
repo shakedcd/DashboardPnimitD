@@ -372,7 +372,12 @@
     const me = state.me;
     let h = '';
     if (me) h += myCard(day, me, `${me} · ${rel(day.date) || fmtShort(day.date)}`);
-    if (me && day.date === todayIso()) h += nextUp() + installHint();
+    if (me && day.date === todayIso()) {
+      h += nextUp();
+      // The year in review is on the home screen around the turn of the year, and always under "הסידור שלי".
+      if ([11, 0, 1].includes(new Date().getMonth())) h += reviewCard(me);
+      h += installHint();
+    }
     for (const side of ['blue', 'orange']) {
       const ms = R.people(day[side], roster);
       if (!ms.length) continue;
@@ -580,10 +585,7 @@
       ensure([ymOf(today)]);
       return h + '<div class="card empty">בוחרים שם מהרשימה כדי לראות את הסידור האישי.<br>אחרי לחיצה על "זה אני" השם יסומן בכל המסכים.</div>';
     }
-    const ry = reviewYear();
-    h += `<button type="button" class="wrap-card" data-act="review" data-p="${esc(who)}">
-        <span class="e">🩺</span><span><b>${who === state.me ? 'השנה שלך' : `השנה של ${esc(who)}`} בפנימית ד׳</b><small>סיכום ${ry} · ימים, תורנויות, שותפים וחופשות</small></span><span class="go">‹</span>
-      </button>`;
+    h += reviewCard(who);
     h += seg([['week', 'שבוע'], ['month', 'חודש']].map(([v, label]) => ({ label, on: state.range === v, attrs: `data-act="range" data-v="${v}"` }))) +
       datebar(title, sub, false);
 
@@ -747,6 +749,11 @@
   /* ---------- year in review ---------- */
   // In January and February people still want to look back at the year that just ended.
   const reviewYear = () => { const d = new Date(); return d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear(); };
+  function reviewCard(who) {
+    return `<button type="button" class="wrap-card" data-act="review" data-p="${esc(who)}">
+        <span class="e">🩺</span><span><b>${who === state.me ? 'השנה שלך' : `השנה של ${esc(who)}`} בפנימית ד׳</b><small>סיכום ${reviewYear()} · ימים, תורנויות, שותפים וחופשות</small></span><span class="go">‹</span>
+      </button>`;
+  }
   let storyHtml = '', storySlides = [];
   function renderStory() {
     const rv = state.review;
