@@ -1,5 +1,5 @@
 /* Offline support: the app shell is cached; rota data is cached by the app itself. */
-const CACHE = 'rota-shell-v1';
+const CACHE = 'rota-shell-v2';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'parse.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {

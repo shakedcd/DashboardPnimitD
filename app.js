@@ -37,6 +37,25 @@
   const SIDE = { blue: 'צד כחול', orange: 'צד כתום' };
   const DUTY = { ward: 'תורנות מחלקה', er: 'תורנות מיון', backup: 'כוננות' };
   const KIND = { vacation: 'חופש', sick: 'מחלה', reserve: 'מילואים', students: 'סטודנטים', postcall: 'אחרי תורנות' };
+  const OFF = ['vacation', 'sick', 'reserve'];
+  const LETTER = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+
+  /** One-line summary of a person's day: { cls, text, duty }. */
+  function statusOf(pd, date) {
+    if (!pd) return { cls: 'none', text: 'אין סידור', duty: false };
+    const off = pd.items.find((i) => OFF.includes(i.kind));
+    const duty = pd.oncall.length > 0;
+    const parts = [];
+    if (pd.side) parts.push(SIDE[pd.side]);
+    pd.oncall.forEach((o) => parts.push(DUTY[o.type]));
+    if (off) parts.push(KIND[off.kind]);
+    let cls = off ? off.kind : pd.side || (duty ? 'duty' : 'off');
+    if (!parts.length) {
+      if (pd.items.length) { parts.push(pd.items[0].text); cls = 'other'; }
+      else parts.push(dow(date) >= 5 ? 'סוף שבוע' : 'לא מופיע/ה בסידור');
+    }
+    return { cls, text: parts.join(' · '), duty };
+  }
 
   function sheetIdFrom(text) {
     const t = String(text || '').trim();
@@ -144,8 +163,41 @@
       }
       for (const it of R.dayItems(d, roster)) it.people.forEach((p) => recent.add(p));
     }
-    derived = { byDate, roster, recent };
+    derived = { byDate, roster, recent, changes: checkChanges(byDate, roster) };
     return derived;
+  }
+
+  /** Remembers what my days looked like, and reports the ones that were edited since. */
+  function checkChanges(byDate, roster) {
+    const me = state.me;
+    if (!me) return {};
+    const seenKey = `rota:seen:${me}`, chgKey = `rota:chg:${me}`;
+    const seen = LS.get(seenKey) || {}, chg = LS.get(chgKey) || {};
+    const today = todayIso();
+    let dirty = false;
+    for (const map of [seen, chg]) for (const k of Object.keys(map)) if (k < today) { delete map[k]; dirty = true; }
+    for (const [date, day] of byDate) {
+      if (date < today) continue;
+      const pd = R.personDay(day, me, roster);
+      const text = statusOf(pd, date).text;
+      const sig = [text, pd.note, ...pd.items.map((i) => i.text)].join('|');
+      const prev = seen[date];
+      if (prev && prev.sig === sig) continue;
+      if (prev && !chg[date]) chg[date] = { was: prev.text };
+      seen[date] = { sig, text };
+      dirty = true;
+    }
+    if (dirty) { LS.set(seenKey, seen); LS.set(chgKey, chg); }
+    return chg;
+  }
+  const viewedChanges = new Set();
+  function flushViewed() {
+    if (!viewedChanges.size || !state.me) return;
+    const chgKey = `rota:chg:${state.me}`;
+    const chg = LS.get(chgKey) || {};
+    viewedChanges.forEach((d) => { delete chg[d]; if (derived) delete derived.changes[d]; });
+    viewedChanges.clear();
+    LS.set(chgKey, chg);
   }
 
   const monthState = (ym) => {
@@ -171,7 +223,7 @@
     return `<header class="top">
       <h1>פנימית ד׳<small>${state.busy ? 'מתעדכן…' : esc(sub)}</small></h1>
       <button class="icon-btn ${state.busy ? 'spin' : ''}" data-act="refresh" aria-label="רענון">${ICON.refresh}</button>
-      <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
+      <button class="text-btn" data-act="settings">הגדרות</button>
     </header>${banner()}`;
   }
 
@@ -229,15 +281,16 @@
     if (pd.side) big = SIDE[pd.side] + (pd.note ? ` (${pd.note})` : '');
     else if (vac) big = KIND[vac.kind];
     else if (pd.oncall.length) big = DUTY[pd.oncall[0].type];
-    else if (pd.items.length) big = pd.items[0].text;
-    else big = 'אין שיבוץ';
+    else big = statusOf(pd, day.date).text;
     const mates = pd.mates.map((m) => m.person || m.name);
     const tags = [
       ...pd.oncall.map((o) => DUTY[o.type] + (o.raw.replace(/\s/g, '') !== who.replace(/\s/g, '') ? ` · ${o.raw}` : '')),
       ...pd.items.map((i) => i.text),
     ].filter((t) => t !== big);
+    const chg = who === state.me ? derive().changes[day.date] : null;
+    if (chg) viewedChanges.add(day.date);
     return `<section class="card mine-card">
-      <h2>${esc(title)}</h2>
+      <h2>${esc(title)}${chg ? `<span class="changed">השתנה · היה: ${esc(chg.was)}</span>` : ''}</h2>
       <div class="big">${esc(big)}</div>
       ${mates.length ? `<div class="sub">עם ${esc(mates.join(', '))}</div>` : ''}
       ${tags.length ? `<div class="rows">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -249,6 +302,7 @@
     const me = state.me;
     let h = '';
     if (me) h += myCard(day, me, `${me} · ${rel(day.date) || fmtShort(day.date)}`);
+    if (me && day.date === todayIso()) h += nextUp() + installHint();
     for (const side of ['blue', 'orange']) {
       const ms = R.people(day[side], roster);
       if (!ms.length) continue;
@@ -275,7 +329,15 @@
       h += `<section class="card"><h2>תורנים וכונן</h2>
         <div class="duty">${cell('ward', 'מחלקה')}${cell('er', 'מיון')}${cell('backup', 'כונן')}</div></section>`;
     }
-    const items = R.dayItems(day, roster);
+    const all = R.dayItems(day, roster);
+    const away = all.filter((it) => OFF.includes(it.kind));
+    const items = all.filter((it) => !OFF.includes(it.kind));
+    if (away.length) {
+      h += `<section class="card"><h2>${day.date === todayIso() ? 'לא נמצאים היום' : 'לא נמצאים'}</h2><ul class="notes">${away.map((it) => `
+        <li class="${me && it.people.includes(me) ? 'mine' : ''}">
+          <span class="tag ${it.kind}">${KIND[it.kind]}</span><span>${esc(it.people.length ? it.people.join(', ') : it.text)}</span>
+        </li>`).join('')}</ul></section>`;
+    }
     if (items.length) {
       h += `<section class="card"><h2>הערות</h2><ul class="notes">${items.map((it) => `
         <li class="${me && it.people.includes(me) ? 'mine' : ''}">
@@ -285,6 +347,63 @@
     return h || '<div class="card empty">אין שיבוצים ביום הזה.</div>';
   }
 
+  /** Sunday-to-Saturday strip; with a name chosen each day is coloured by my own status. */
+  function strip(date) {
+    const { byDate, roster, changes } = derive();
+    const start = weekStart(date), today = todayIso(), me = state.me;
+    const cells = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(start, i);
+      const day = byDate.get(d);
+      const st = me && day ? statusOf(R.personDay(day, me, roster), d) : { cls: 'plain', text: '', duty: false };
+      return `<button type="button" class="st-${st.cls} ${d === date ? 'sel' : ''} ${d === today ? 'now' : ''}" data-act="goto" data-date="${d}" aria-label="${fmtLong(d)}${st.text ? ` · ${esc(st.text)}` : ''}">
+        <span>${LETTER[i]}</span><b>${dayNum(d)}</b>${st.duty ? '<i class="moon" title="תורנות"></i>' : ''}${changes[d] ? '<i class="alert"></i>' : ''}
+      </button>`;
+    }).join('');
+    const legend = me ? `<div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span>${date !== today ? '<button type="button" class="pill" data-act="goto" data-date="' + today + '">חזרה להיום</button>' : ''}</div>`
+      : (date !== today ? `<div class="legend"><button type="button" class="pill" data-act="goto" data-date="${today}">חזרה להיום</button></div>` : '');
+    return `<div class="strip">${cells}</div>${legend}`;
+  }
+
+  function changeBanner(date) {
+    const { changes } = derive();
+    const dates = Object.keys(changes).filter((d) => d !== date).sort();
+    if (!dates.length) return '';
+    return `<div class="banner change">הסידור שלך השתנה: ${dates.map((d) => `<button type="button" data-act="goto" data-date="${d}">${R.DAYS[dow(d)]} ${fmtShort(d)}</button>`).join(' ')}</div>`;
+  }
+
+  /** My next on-call and my next vacation, from today on. */
+  function nextUp() {
+    const { byDate, roster } = derive();
+    const today = todayIso();
+    const dates = [...byDate.keys()].filter((d) => d >= today).sort();
+    let duty = null, vac = null, vacDone = false;
+    for (const d of dates) {
+      const pd = R.personDay(byDate.get(d), state.me, roster);
+      if (!duty && pd.oncall.length) duty = { d, text: pd.oncall.map((o) => DUTY[o.type]).join(' · ') };
+      if (pd.items.some((i) => i.kind === 'vacation')) {
+        if (!vac) vac = { d, end: d };
+        else if (!vacDone && D(d) - D(vac.end) <= 3 * 864e5) vac.end = d; // a weekend in the middle is still one vacation
+      } else if (vac && pd.side) vacDone = true;
+    }
+    if (!duty && !vac) return '';
+    const when = (d) => rel(d) || `יום ${R.DAYS[dow(d)]} ${fmtShort(d)}`;
+    return `<section class="card next">
+      ${duty ? `<button type="button" data-act="goto" data-date="${duty.d}"><span>התורנות הבאה</span><b>${when(duty.d)}</b><em>${esc(duty.text)}</em></button>` : ''}
+      ${vac ? `<button type="button" data-act="goto" data-date="${vac.d}"><span>החופש הבא</span><b>${when(vac.d)}</b><em>${vac.end !== vac.d ? `עד ${fmtShort(vac.end)}` : 'יום אחד'}</em></button>` : ''}
+    </section>`;
+  }
+
+  function installHint() {
+    const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+    if (standalone || LS.get('rota:hint')) return '';
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    return `<section class="card hint">
+      <b>רוצים את זה כאפליקציה במסך הבית?</b>
+      <p>${ios ? 'בספארי: לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה) ובוחרים "הוסף למסך הבית".' : 'בכרום: פותחים את התפריט (שלוש נקודות) ובוחרים "הוספה למסך הבית".'}</p>
+      <button type="button" class="pill" data-act="hint-ok">הבנתי</button>
+    </section>`;
+  }
+
   function renderDay() {
     const { byDate } = derive();
     const date = state.date;
@@ -292,8 +411,8 @@
     const day = byDate.get(date);
     const today = todayIso();
     const sub = [rel(date), holiday(day)].filter(Boolean).join(' · ') || String(D(date).getUTCFullYear());
-    return top() + datebar(fmtLong(date), sub, true) +
-      seg([-1, 0, 1].map((n) => ({ label: ['אתמול', 'היום', 'מחר'][n + 1], on: date === addDays(today, n), attrs: `data-act="goto" data-date="${addDays(today, n)}"` }))) +
+    ensure([ymOf(weekStart(date)), ymOf(addDays(weekStart(date), 6))]);
+    return top() + datebar(fmtLong(date), sub, true) + strip(date) + changeBanner(date) +
       (day ? dayBody(day) : placeholder(ymOf(date)));
   }
 
@@ -377,7 +496,9 @@
 
     let h = top() + `<div class="who">
         <select data-act="choose" aria-label="בחירת שם">${personOptions(who)}</select>
-        ${who ? `<button type="button" data-act="setme" class="${who === state.me ? 'on' : ''}">${who === state.me ? '★ זה אני' : 'זה אני'}</button>` : ''}
+        ${!who ? '' : state.me && who !== state.me
+          ? '<button type="button" data-act="back-me">חזרה אליי</button>'
+          : `<button type="button" data-act="setme" class="${who === state.me ? 'on' : ''}">${who === state.me ? '★ זה אני' : 'זה אני'}</button>`}
       </div>`;
     if (!who) {
       ensure([ymOf(today)]);
@@ -393,12 +514,27 @@
       vacation: (r) => r.pd && r.pd.items.some((i) => i.kind === 'vacation'),
       students: (r) => r.pd && r.pd.items.some((i) => i.kind === 'students'),
     };
-    const tiles = [['work', 'ימי צוות'], ['duty', 'תורנויות'], ['vacation', 'ימי חופש'], ['students', 'סטודנטים']];
+    const tiles = [['work', 'ימי עבודה'], ['duty', 'תורנויות'], ['vacation', 'ימי חופש'], ['students', 'סטודנטים']];
     h += `<div class="stats">${tiles.map(([k, label]) => `
       <button type="button" class="${state.filter === k ? 'on' : ''}" data-act="filter" data-v="${k}"><b>${rows.filter(has[k]).length}</b><span>${label}</span></button>`).join('')}</div>`;
 
-    const shown = state.filter === 'all' ? rows : rows.filter(has[state.filter]);
     if (!rows.some((r) => r.day)) return h + placeholder(ymOf(dates[0]));
+    const month = state.range === 'month';
+    if (month) {
+      const blanks = '<span></span>'.repeat(dow(dates[0]));
+      h += `<section class="card"><div class="cal head">${LETTER.map((l) => `<span>${l}</span>`).join('')}</div>
+        <div class="cal">${blanks}${rows.map((r) => {
+          const st = statusOf(r.pd, r.date);
+          const dim = state.filter !== 'all' && !has[state.filter](r) ? 'dim' : '';
+          return `<button type="button" class="st-${st.cls} ${dim} ${r.date === today ? 'now' : ''}" data-act="goto" data-date="${r.date}" aria-label="${fmtLong(r.date)} · ${esc(st.text)}"><b>${dayNum(r.date)}</b>${st.duty ? '<i class="moon"></i>' : ''}${r.pd && r.pd.items.some((i) => i.kind === 'students') ? '<i class="stud"></i>' : ''}</button>`;
+        }).join('')}</div>
+        <div class="legend"><span><i class="dot blue"></i>כחול</span><span><i class="dot orange"></i>כתום</span><span><i class="moon"></i>תורנות</span><span><i class="dot green"></i>חופש</span><span><i class="stud"></i>סטודנטים</span></div>
+      </section>`;
+    }
+    // In a month the calendar already shows plain team days, so the list keeps only what needs words.
+    const notable = (r) => r.pd && (r.pd.oncall.length > 0 || r.pd.items.length > 0);
+    const shown = state.filter !== 'all' ? rows.filter(has[state.filter]) : month ? rows.filter(notable) : rows;
+    if (month && !shown.length) return h;
     if (!shown.length) return h + '<div class="card empty">אין ימים כאלה בטווח הזה.</div>';
     h += `<section class="card">${shown.map(({ date, day, pd }) => {
       let badges = '', texts = '', withLine = '';
@@ -416,9 +552,14 @@
       return `<button type="button" class="prow ${off ? 'off' : ''} ${date === today ? 'is-today' : ''}" data-act="goto" data-date="${date}">
         <div class="d"><b>${dayNum(date)}</b><span>${R.DAYS[dow(date)]}</span></div>
         <div class="c">${badges ? `<div class="badges">${badges}</div>` : ''}${texts}${withLine}
-          ${off ? `<div class="with">${day ? 'אין שיבוץ' : 'אין סידור'}${hol ? ` · ${esc(hol)}` : ''}</div>` : ''}</div>
+          ${off ? `<div class="with">${esc(statusOf(pd, date).text)}${hol ? ` · ${esc(hol)}` : ''}</div>` : ''}</div>
       </button>`;
     }).join('')}</section>`;
+    if (!month) {
+      const lines = rows.map((r) => `${LETTER[dow(r.date)]} ${fmtShort(r.date)}: ${statusOf(r.pd, r.date).text}`);
+      const text = `הסידור של ${who}, ${title}\n${lines.join('\n')}`;
+      h += `<button type="button" class="secondary wide" data-act="share-week" data-text="${esc(text)}">שליחת השבוע בוואטסאפ</button>`;
+    }
     return h;
   }
 
@@ -434,6 +575,24 @@
         <button class="primary" type="submit">המשך</button>
         ${err ? `<div class="err">${esc(err)}</div>` : ''}
       </form>
+    </div>`;
+  }
+
+  function renderWho() {
+    const { roster, recent } = derive();
+    const today = ymOf(todayIso());
+    ensure([today, addMonths(today, -1), addMonths(today, 1)]);
+    const names = roster.names.filter((n) => recent.has(n));
+    const body = names.length
+      ? `<div class="names">${names.map((n) => `<button type="button" data-act="i-am" data-p="${esc(n)}">${esc(n)}</button>`).join('')}</div>`
+      : (state.busy ? '<div class="skeleton"></div><div class="skeleton"></div>' : banner());
+    $tabs.hidden = true;
+    $app.innerHTML = `<div class="onboard">
+      <h1>מי את/ה?</h1>
+      <p>בוחרים שם פעם אחת, והאפליקציה תפתח תמיד על הסידור שלך.</p>
+      ${body}
+      <button type="button" class="secondary wide" data-act="i-am" data-p="__other">השם שלי לא ברשימה</button>
+      <button type="button" class="link" data-act="skip-me">דילוג, רק להציץ בסידור</button>
     </div>`;
   }
 
@@ -462,6 +621,7 @@
   /* ---------- render ---------- */
   function render() {
     if (!state.sheet) { renderSetup(); return; }
+    if (!state.me && !LS.get('rota:skipme')) { renderWho(); return; }
     $tabs.hidden = false;
     $tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
     const active = document.activeElement;
@@ -505,9 +665,10 @@
   document.addEventListener('click', (e) => {
     const tab = e.target.closest('#tabs button');
     if (tab) {
+      flushViewed();
       if (state.view === tab.dataset.view && state.view !== 'me') state.date = todayIso();
       state.view = tab.dataset.view;
-      if (state.view === 'me' && !state.person) state.person = state.me;
+      if (state.view === 'me') { state.person = state.me; state.filter = 'all'; derived = null; }
       window.scrollTo(0, 0);
       render();
       return;
@@ -515,7 +676,17 @@
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = el.dataset.act;
-    if (act === 'step') { step(+el.dataset.n); render(); }
+    if (act === 'step' || act === 'goto' || act === 'person') flushViewed();
+    if (act === 'i-am') { pickName(el.dataset.p, (v) => { setMe(v); state.person = v; render(); }); }
+    else if (act === 'skip-me') { LS.set('rota:skipme', 1); render(); }
+    else if (act === 'back-me') { state.person = state.me; state.filter = 'all'; derived = null; render(); }
+    else if (act === 'hint-ok') { LS.set('rota:hint', 1); render(); }
+    else if (act === 'share-week') {
+      const text = el.dataset.text;
+      if (navigator.share) navigator.share({ text }).catch(() => {});
+      else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    }
+    else if (act === 'step') { step(+el.dataset.n); render(); }
     else if (act === 'goto') {
       state.date = el.dataset.date;
       if (!el.dataset.keep) { state.view = 'day'; window.scrollTo(0, 0); }
@@ -587,7 +758,7 @@
   // Coming back to the app after a while: jump to today and fetch fresh data.
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) { state.date = todayIso(); state.view = 'day'; }
     refreshVisible(Date.now() - hiddenAt > 60e3);

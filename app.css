@@ -207,3 +207,63 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 .sheet .fine { font-size: 12.5px; color: var(--muted); margin-top: 14px; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---- round 2: week strip, next-up, calendar, onboarding ---- */
+.text-btn { font-size: 14px; font-weight: 650; color: var(--accent); padding: 8px 10px; border-radius: 10px; }
+.text-btn:active { background: var(--grey-bg); }
+
+.strip, .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.strip { margin-bottom: 8px; }
+.strip button, .cal button { position: relative; border-radius: 13px; background: var(--card); box-shadow: var(--shadow); padding: 7px 0 8px; text-align: center; line-height: 1.15; border: 2px solid transparent; }
+.strip button span { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+.strip button b, .cal button b { font-size: 17px; font-weight: 750; }
+.strip .sel { border-color: var(--ink); }
+.strip .now b, .cal .now b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.st-blue { background: var(--blue-bg) !important; color: var(--blue-ink); }
+.st-orange { background: var(--orange-bg) !important; color: var(--orange-ink); }
+.st-vacation { background: var(--green-bg) !important; color: var(--green); }
+.st-sick, .st-reserve { background: var(--red-bg) !important; color: var(--red); }
+.st-duty { background: var(--grey-bg) !important; }
+.st-off b, .st-none b { color: var(--muted); font-weight: 500; }
+.st-blue span, .st-orange span, .st-vacation span, .st-sick span { color: inherit !important; opacity: .75; }
+.moon { position: absolute; top: 4px; inset-inline-start: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.stud { position: absolute; bottom: 4px; inset-inline-start: 5px; width: 9px; height: 9px; border-radius: 3px; background: var(--violet); }
+.alert { position: absolute; top: -4px; inset-inline-end: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); border: 2px solid var(--bg); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 0 2px 12px; min-height: 26px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend .moon, .legend .stud { position: static; }
+.dot.green { background: var(--green); }
+.card .legend { margin: 12px 0 0; }
+.pill { margin-inline-start: auto; background: var(--card); box-shadow: var(--shadow); color: var(--accent); font-weight: 650; font-size: 13px; padding: 5px 12px; border-radius: 999px; }
+
+.cal { gap: 5px; }
+.cal.head { margin-bottom: 6px; font-size: 12px; color: var(--muted); font-weight: 600; text-align: center; }
+.cal button { box-shadow: none; background: var(--grey-bg); padding: 10px 0; border-radius: 11px; }
+.cal button.st-off, .cal button.st-none, .cal button.st-other { background: transparent; }
+.cal .dim { opacity: .28; }
+.cal .now { border-color: var(--ink); }
+
+.changed { margin-inline-start: auto; background: #ffd9d4; color: #8f1f12; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; }
+.banner.change { background: var(--red-bg); color: var(--red); font-weight: 600; }
+.banner.change button { text-decoration: underline; font-weight: 700; margin-inline-start: 6px; }
+
+.next { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; overflow: hidden; }
+.next button { padding: 12px 14px; text-align: start; }
+.next button + button { border-inline-start: 1px solid var(--line); }
+.next button:only-child { grid-column: 1 / -1; }
+.next span { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
+.next b { display: block; font-size: 16.5px; font-weight: 800; margin-top: 2px; }
+.next em { font-style: normal; font-size: 13px; color: var(--muted); }
+
+.hint b { display: block; margin-bottom: 4px; }
+.hint p { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+.hint .pill { background: var(--grey-bg); box-shadow: none; }
+
+.secondary.wide { display: block; width: 100%; margin: 4px 0 12px; border: 1.5px solid var(--line); background: var(--card); border-radius: 14px; padding: 12px; font-weight: 650; }
+.onboard { padding-top: 7vh; text-align: center; }
+.onboard h1 { font-size: 28px; font-weight: 800; }
+.onboard p { color: var(--muted); margin: 6px 0 18px; }
+.names { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.names button { background: var(--card); box-shadow: var(--shadow); border-radius: 14px; padding: 14px 4px; font-size: 17px; font-weight: 700; }
+.names button:active { background: var(--me); }
+.link { color: var(--muted); font-size: 14px; text-decoration: underline; padding: 10px; }
