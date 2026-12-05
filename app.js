@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '29';
+  const VERSION = '30';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -605,7 +605,7 @@
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     return `<section class="card hint">
       <b>רוצים את זה כאפליקציה במסך הבית?</b>
-      <p>${ios ? 'בספארי: לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה) ובוחרים "הוסף למסך הבית".' : 'בכרום: פותחים את התפריט (שלוש נקודות) ובוחרים "הוספה למסך הבית".'}</p>
+      <p>${ios ? 'בספארי: לוחצים על שלוש הנקודות (⋯) ואז על "שיתוף". בספארי ישן יותר: על הריבוע עם החץ למעלה. בחלון שנפתח גוללים למטה ובוחרים "הוסף למסך הבית".' : 'בכרום: פותחים את התפריט (שלוש נקודות) ובוחרים "הוספה למסך הבית".'}</p>
       <button type="button" class="pill" data-act="hint-ok">הבנתי</button>
     </section>`;
   }
@@ -825,7 +825,7 @@
       <button type="button" class="secondary" data-act="share" data-link="${esc(link)}">שיתוף קישור לאפליקציה</button>
       <h3>הוספה למסך הבית</h3>
       <ol>
-        <li>אייפון: בספארי לוחצים על כפתור השיתוף ואז "הוסף למסך הבית".</li>
+        <li>אייפון: בספארי לוחצים על שלוש הנקודות (⋯) ואז "שיתוף" (או על הריבוע עם החץ), גוללים למטה ובוחרים "הוסף למסך הבית".</li>
         <li>אנדרואיד: בכרום פותחים את התפריט (⋮) ואז "הוספה למסך הבית" או "התקנת האפליקציה".</li>
       </ol>
       <h3>מקור הנתונים</h3>
