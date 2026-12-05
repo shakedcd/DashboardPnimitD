@@ -97,6 +97,21 @@
     return { emoji: '🩺', title: 'מי שכולם רוצים בצוות', why: 'כחול או כתום, טוב שאת/ה שם.' };
   }
 
+  // What the ward "owes" for an on-call on a holiday, matched to that holiday's own food.
+  const TREATS = [
+    ['חנוכה', 'סופגנייה 🍩'], ['פסח', 'קופסת מצות ומרק קניידלך 🍲'], ['ראש השנה', 'תפוח בדבש 🍎🍯'],
+    ['פורים', 'משלוח מנות עם אוזני המן 🎭'], ['שבועות', 'עוגת גבינה 🍰'], ['סוכות', 'ארוחה בסוכה 🌿'],
+    ['שמחת תורה', 'ארוחה בסוכה 🌿'], ['הושענא רבה', 'ארוחה בסוכה 🌿'], ['כיפור', 'ארוחה מפסקת כמו שצריך 🍽️'],
+    ['העצמאות', 'מנגל 🍢'], ['ל"ג בעומר', 'תפוח אדמה מהמדורה 🔥'], ['ט"ו בשבט', 'מגש פירות יבשים 🌰'],
+  ];
+  function treat(holidays) {
+    for (const h of holidays) {
+      const hit = TREATS.find(([key]) => h.includes(key));
+      if (hit) return `המחלקה חייבת לך ${hit[1]}`;
+    }
+    return 'המחלקה חייבת לך חג אחד בחזרה 🙏';
+  }
+
   /** Story cards. ctx = { mine, esc, MONTHS, DAYS, fmtRange, partial } */
   function slides(s, ctx) {
     const e = ctx.esc;
@@ -148,7 +163,7 @@
       <p class="kicker">חגים במחלקה</p>
       <h1 class="title">כשכולם חגגו, ${ctx.mine ? 'היית' : `${e(s.who)} היה/תה`} בתורנות ב־</h1>
       <ul class="pills">${s.holidayDuty.map((h) => `<li>${e(h)}</li>`).join('')}</ul>
-      <p class="lead">המחלקה חייבת לך סופגנייה 🍩</p>` : `
+      <p class="lead">${treat(s.holidayDuty)}</p>` : `
       <div class="emo">🎉</div>
       <p class="kicker">חגים במחלקה</p>
       <h1 class="title">אף תורנות בחג השנה</h1>
