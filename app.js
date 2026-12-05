@@ -1,6 +1,7 @@
 /* Ward rota app: day / week / personal views on top of a Google Sheet. */
 (function () {
   'use strict';
+  const VERSION = '14';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -73,7 +74,7 @@
   const params = new URLSearchParams(location.search);
   const state = {
     sheet: sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),
-    view: LS.get('rota:me') ? 'me' : 'day', // with a name chosen the app opens on "הסידור שלי"
+    view: 'me', // the app always opens on "הסידור שלי"
     date: todayIso(),
     me: LS.get('rota:me'),
     person: LS.get('rota:me'),
@@ -742,6 +743,7 @@
       <button type="button" class="secondary" data-act="open-sheet">פתיחת הגיליון המקורי</button>
       <button type="button" class="secondary" data-act="reset">החלפת גיליון</button>
       <p class="fine">הנתונים נקראים ישירות מהגיליון בכל פתיחה, ונשמרים במכשיר כדי שהאפליקציה תעבוד גם בלי קליטה.</p>
+      <p class="fine">גרסה ${VERSION}</p>
     </div>`;
     if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', '');
   }
@@ -882,7 +884,7 @@
       state.person = v; state.filter = 'all'; derived = null;
       closeSettings(); render();
     }
-    else if (act === 'skip-me') { LS.set('rota:skipme', 1); render(); }
+    else if (act === 'skip-me') { LS.set('rota:skipme', 1); state.view = 'day'; render(); }
     else if (act === 'back-me') { state.person = state.me; state.filter = 'all'; derived = null; render(); }
     else if (act === 'hint-ok') { LS.set('rota:hint', 1); render(); }
     else if (act === 'share-week') {
@@ -972,7 +974,7 @@
     if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
-      state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.person = state.me; state.filter = 'all'; derived = null;
+      state.date = todayIso(); state.view = 'me'; state.person = state.me; state.filter = 'all'; derived = null;
     }
     refreshVisible(Date.now() - hiddenAt > 60e3);
   });
@@ -988,6 +990,17 @@
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // When a new version of the app takes over, reload once so nobody keeps using the old screens.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
   }
 })();
