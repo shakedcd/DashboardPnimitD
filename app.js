@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '30';
+  const VERSION = '31';
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -842,8 +842,8 @@
     $sheet.dataset.mode = 'tour';
     $sheet.innerHTML = `<div class="sheet tour">
       <h2>${welcome ? 'ברוכים הבאים 👋' : 'סרטון הדרכה'} <button type="button" data-act="close">${welcome ? 'דילוג' : 'סגירה'}</button></h2>
-      ${welcome ? '<p class="lead">חצי דקה שמסבירה הכול. לוחצים על הנגן כדי להתחיל.</p>' : ''}
-      <video controls playsinline preload="metadata" poster="media/tour-en.jpg" src="media/tour-en.mp4"></video>
+      ${welcome ? '<p class="lead">פחות מדקה שמסבירה הכול, כולל איך מתקינים באייפון ובאנדרואיד. לוחצים על הנגן כדי להתחיל.</p>' : ''}
+      <video controls playsinline preload="metadata" poster="media/tour-en.jpg" src="media/tour-en.mp4?v=${VERSION}"></video>
       <p class="fine">פחות מדקה, קריינות וכתוביות באנגלית. השמות והסידורים שבסרטון בדויים.</p>
       ${welcome ? '<button type="button" class="primary wide" data-act="close">המשך לסיכום השנה שלי</button>' : ''}
     </div>`;
