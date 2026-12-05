@@ -510,3 +510,16 @@ body { background: linear-gradient(180deg, var(--bg) 0, var(--bg2) 45%, var(--bg
 .vacs li > span { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
 .vacs em { font-style: normal; font-size: 13.5px; font-weight: 650; padding: 3px 9px; border-radius: 999px; background: var(--green-bg); color: var(--green); white-space: nowrap; }
 .vacs em.res { background: var(--red-bg); color: var(--red); }
+
+/* on-call table of the month */
+.duties { display: grid; gap: 0; }
+.duties .dh, .duties button { display: grid; grid-template-columns: 46px 1.3fr 1fr 1fr; gap: 6px; align-items: center; text-align: start; width: 100%; }
+.duties .dh { font-size: 12px; font-weight: 750; color: var(--muted); padding: 0 4px 6px; }
+.duties button { padding: 8px 4px; border-top: 1px solid var(--line); font-size: 14.5px; border-radius: 8px; }
+.duties button b { font-size: 17px; font-weight: 800; display: flex; align-items: baseline; gap: 4px; }
+.duties button b small { font-size: 11.5px; font-weight: 650; color: var(--muted); }
+.duties button span { min-width: 0; overflow-wrap: anywhere; }
+.duties button.past { opacity: .5; }
+.duties button.now { background: var(--blue-bg); opacity: 1; }
+.duties button.now b { color: var(--blue-ink); }
+.duties mark { background: var(--me); color: inherit; border-radius: 6px; padding: 1px 5px; font-weight: 750; }
