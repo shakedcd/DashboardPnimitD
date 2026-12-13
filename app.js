@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '43';
+  const VERSION = '44';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -309,14 +309,14 @@
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg>',
   };
 
-  function track(event) {
+  function track(event, extra) {
     if (!USAGE_URL) return;
     try {
       const ua = navigator.userAgent;
       const device = /iPhone|iPad|iPod/.test(ua) ? 'אייפון' : /Android/.test(ua) ? 'אנדרואיד' : 'מחשב';
       const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
       fetch(USAGE_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ name: state.me || '', event, device, installed, v: VERSION }) }).catch(() => {});
+        body: JSON.stringify(Object.assign({ name: state.me || '', event, device, installed, v: VERSION }, extra || {})) }).catch(() => {});
     } catch (e) { /* the log must never break the app */ }
   }
 
@@ -875,6 +875,7 @@
     $sheet.innerHTML = `<div class="sheet">
       <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
       <button type="button" class="tour-btn" data-act="tour"><img src="media/tour-en.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של דקה באפליקציה, עם הסבר בקול</small></span></button>
+      ${SURVEY_ON ? '<button type="button" class="secondary" data-act="survey">⭐ דירוג האפליקציה ומשוב</button>' : ''}
       <h3>מי אני</h3>
       <button type="button" class="secondary" data-act="search-me" style="margin-top:0">${state.me ? esc(state.me) + ' · החלפה' : 'בחירת שם'}</button>
       <h3>שיתוף עם הצוות</h3>
@@ -907,6 +908,35 @@
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
+  /* ---------- one-time survey ---------- */
+  // Shown once per phone, on the third day the app is used, and always reachable from the settings.
+  const SURVEY_ON = !!USAGE_URL;
+  let survey = { stars: 0 };
+  function openSurvey() {
+    survey = { stars: 0 };
+    $sheet.dataset.mode = 'survey';
+    $sheet.innerHTML = `<div class="sheet survey">
+      <h2>מה דעתך על האפליקציה? <button type="button" data-act="survey-later">אחר כך</button></h2>
+      <p class="lead">חצי דקה, פעם אחת. זה עוזר לי לשפר אותה.</p>
+      <div class="stars" role="radiogroup" aria-label="דירוג">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-act="star" data-n="${n}" role="radio" aria-checked="false" aria-label="${n} מתוך 5">★</button>`).join('')}</div>
+      <p class="stars-word" id="stars-word">בוחרים כוכבים</p>
+      <h3>מה הכי שימושי לך?</h3>
+      <div class="opts">${['הסידור שלי', 'מי פה היום', 'תורנויות החודש', 'חיפוש רופא אחר', 'סיכום השנה'].map((t) => `<button type="button" data-act="opt" aria-pressed="false">${t}</button>`).join('')}</div>
+      <h3>מה לשפר או להוסיף?</h3>
+      <textarea class="field" id="survey-text" rows="3" maxlength="600" placeholder="כל רעיון, באג או בקשה…"></textarea>
+      <button type="button" class="primary" data-act="survey-send" disabled>שליחה</button>
+      <p class="fine">המשוב נשלח עם השם שבחרת (${esc(state.me || 'ללא שם')}) ורק מי שמנהל את האפליקציה רואה אותו.</p>
+    </div>`;
+    if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
+  }
+  function maybeSurvey() {
+    if (!SURVEY_ON || !state.me || LS.get('rota:survey') || state.review || $sheet.open) return;
+    const days = LS.get('rota:days') || [];
+    const today = todayIso();
+    if (!days.includes(today)) { days.push(today); LS.set('rota:days', days.slice(-5)); }
+    if (days.length >= 3) openSurvey();
+  }
+
   // First time a name is chosen: the tour opens on top of the year review, once per phone.
   function welcomeTour() { track('בחירת שם'); if (LS.get('rota:toured')) return; LS.set('rota:toured', 1); openTour(true); }
   // A video must not keep talking after its sheet was closed.
@@ -1076,6 +1106,21 @@
     else if (act === 'refresh') { refreshVisible(true); }
     else if (act === 'settings') { openSettings(); }
     else if (act === 'tour') { openTour(); }
+    else if (act === 'survey') { openSurvey(); }
+    else if (act === 'star') {
+      survey.stars = +el.dataset.n;
+      $sheet.querySelectorAll('.stars button').forEach((b) => { const on = +b.dataset.n <= survey.stars; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(+b.dataset.n === survey.stars)); });
+      $sheet.querySelector('#stars-word').textContent = ['', 'צריך הרבה שיפור', 'לא משהו', 'בסדר', 'טובה', 'מעולה!'][survey.stars];
+      $sheet.querySelector('[data-act="survey-send"]').disabled = false;
+    }
+    else if (act === 'opt') { el.setAttribute('aria-pressed', String(el.getAttribute('aria-pressed') !== 'true')); }
+    else if (act === 'survey-later') { LS.set('rota:days', []); closeSettings(); }
+    else if (act === 'survey-send') {
+      const useful = [...$sheet.querySelectorAll('.opts [aria-pressed="true"]')].map((b) => b.textContent).join(', ');
+      track('משוב', { stars: survey.stars, useful, text: $sheet.querySelector('#survey-text').value.trim() });
+      LS.set('rota:survey', 1);
+      $sheet.innerHTML = '<div class="sheet survey done"><div class="big">🙏</div><h2>תודה רבה!</h2><p class="lead">המשוב התקבל.</p><button type="button" class="primary" data-act="close">סגירה</button></div>';
+    }
     else if (act === 'peek') { const d = +el.dataset.d; state.peek = d ? addDays(state.peek || todayIso(), d) : null; if (state.peek === todayIso()) state.peek = null; render(); }
     else if (act === 'names-toggle') { const box = el.closest('.combo'); box.dataset.all = box.dataset.all === '1' ? '0' : '1'; filterPicker(box.querySelector('#pick-q')); }
     else if (act === 'close') { closeSettings(); }
@@ -1165,6 +1210,8 @@
   } else {
     render();
   }
+
+  setTimeout(maybeSurvey, 2500);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     // When a new version of the app takes over, reload once so nobody keeps using the old screens.

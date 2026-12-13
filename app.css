@@ -552,3 +552,18 @@ body { background: linear-gradient(180deg, var(--bg) 0, var(--bg2) 45%, var(--bg
 .peek .mine-card { padding-inline: 62px; }
 .peek .pk.prev { inset-inline: auto; right: 7px; left: auto; }
 .peek .pk.next { inset-inline: auto; left: 7px; right: auto; }
+
+/* one-time survey */
+.survey .lead { font-size: 15px; color: var(--muted); margin: -6px 0 14px; }
+.survey .stars { display: flex; justify-content: center; gap: 6px; direction: ltr; }
+.survey .stars button { font-size: 46px; line-height: 1; color: var(--line); padding: 2px 4px; transition: transform .12s, color .12s; }
+.survey .stars button.on { color: #f5a623; transform: scale(1.08); }
+.survey .stars-word { text-align: center; font-weight: 750; font-size: 15px; color: var(--muted); margin: 6px 0 4px; min-height: 22px; }
+.survey .opts { display: flex; flex-wrap: wrap; gap: 7px; }
+.survey .opts button { padding: 8px 13px; border-radius: 999px; background: var(--grey-bg); font-size: 14.5px; font-weight: 650; }
+.survey .opts button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.survey textarea.field { direction: rtl; text-align: start; resize: none; font-family: inherit; }
+.survey .primary:disabled { opacity: .4; }
+.survey.done { text-align: center; }
+.survey.done .big { font-size: 56px; }
+.survey.done h2 { justify-content: center; margin-bottom: 4px; }
