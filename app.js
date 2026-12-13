@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '45';
+  const VERSION = '46';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -932,16 +932,18 @@
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
+  // Pops up once per chosen name on this phone: the first time the app is opened with that name already chosen.
+  // A name picked a moment ago is skipped until the next opening, so it never lands on top of the welcome screens.
+  const surveyKey = () => `rota:survey:${state.me}`;
+  let pickedNow = false;
   function maybeSurvey() {
-    if (!SURVEY_ON || !state.me || LS.get('rota:survey') || state.review || $sheet.open) return;
-    const days = LS.get('rota:days') || [];
-    const today = todayIso();
-    if (!days.includes(today)) { days.push(today); LS.set('rota:days', days.slice(-5)); }
-    if (days.length >= 3) openSurvey();
+    if (!SURVEY_ON || !state.me || pickedNow || LS.get(surveyKey()) || state.review || $sheet.open) return;
+    LS.set(surveyKey(), 'shown');
+    openSurvey();
   }
 
   // First time a name is chosen: the tour opens on top of the year review, once per phone.
-  function welcomeTour() { track('בחירת שם'); if (LS.get('rota:toured')) return; LS.set('rota:toured', 1); openTour(true); }
+  function welcomeTour() { pickedNow = true; track('בחירת שם'); if (LS.get('rota:toured')) return; LS.set('rota:toured', 1); openTour(true); }
   // A video must not keep talking after its sheet was closed.
   $sheet.addEventListener('close', () => $sheet.querySelectorAll('video').forEach((v) => v.pause()));
 
@@ -1117,7 +1119,7 @@
       $sheet.querySelector('[data-act="survey-send"]').disabled = false;
     }
     else if (act === 'opt') { el.setAttribute('aria-pressed', String(el.getAttribute('aria-pressed') !== 'true')); }
-    else if (act === 'survey-later') { LS.set('rota:days', []); closeSettings(); }
+    else if (act === 'survey-later') { closeSettings(); }
     else if (act === 'survey-send') {
       const useful = [...$sheet.querySelectorAll('.opts [aria-pressed="true"]')].map((b) => b.textContent).join(', ');
       const body = new URLSearchParams();
@@ -1126,7 +1128,7 @@
       body.set(SURVEY_FIELDS.useful, useful);
       body.set(SURVEY_FIELDS.text, `${$sheet.querySelector('#survey-text').value.trim()} [גרסה ${VERSION}]`.trim());
       fetch(SURVEY_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
-      LS.set('rota:survey', 1);
+      if (state.me) LS.set(surveyKey(), 'sent');
       $sheet.innerHTML = '<div class="sheet survey done"><div class="big">🙏</div><h2>תודה רבה!</h2><p class="lead">המשוב התקבל.</p><button type="button" class="primary" data-act="close">סגירה</button></div>';
     }
     else if (act === 'peek') { const d = +el.dataset.d; state.peek = d ? addDays(state.peek || todayIso(), d) : null; if (state.peek === todayIso()) state.peek = null; render(); }
@@ -1202,6 +1204,7 @@
     if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
+      pickedNow = false; setTimeout(maybeSurvey, 2500);
       track('כניסה');
       state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.peek = null; state.person = state.me; state.filter = 'all'; derived = null;
     }
