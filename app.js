@@ -1,10 +1,13 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '44';
+  const VERSION = '45';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
+  // Survey answers are posted straight into a Google Form; only the form's owner can read the responses.
+  const SURVEY_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSeSmGhmkrscMsx2Izp6jm3PAa-nyXCxvV6YSBnGYZlygDYaOA/formResponse';
+  const SURVEY_FIELDS = { name: 'entry.2109363372', stars: 'entry.340109958', useful: 'entry.1454229807', text: 'entry.1455344978' };
   const R = window.Rota;
   const H = window.Holidays;
   const $app = document.getElementById('app');
@@ -910,7 +913,7 @@
   }
   /* ---------- one-time survey ---------- */
   // Shown once per phone, on the third day the app is used, and always reachable from the settings.
-  const SURVEY_ON = !!USAGE_URL;
+  const SURVEY_ON = !!SURVEY_FORM;
   let survey = { stars: 0 };
   function openSurvey() {
     survey = { stars: 0 };
@@ -1117,7 +1120,12 @@
     else if (act === 'survey-later') { LS.set('rota:days', []); closeSettings(); }
     else if (act === 'survey-send') {
       const useful = [...$sheet.querySelectorAll('.opts [aria-pressed="true"]')].map((b) => b.textContent).join(', ');
-      track('משוב', { stars: survey.stars, useful, text: $sheet.querySelector('#survey-text').value.trim() });
+      const body = new URLSearchParams();
+      body.set(SURVEY_FIELDS.name, state.me || '');
+      body.set(SURVEY_FIELDS.stars, String(survey.stars));
+      body.set(SURVEY_FIELDS.useful, useful);
+      body.set(SURVEY_FIELDS.text, `${$sheet.querySelector('#survey-text').value.trim()} [גרסה ${VERSION}]`.trim());
+      fetch(SURVEY_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
       LS.set('rota:survey', 1);
       $sheet.innerHTML = '<div class="sheet survey done"><div class="big">🙏</div><h2>תודה רבה!</h2><p class="lead">המשוב התקבל.</p><button type="button" class="primary" data-act="close">סגירה</button></div>';
     }
