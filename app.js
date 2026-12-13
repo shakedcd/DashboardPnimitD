@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '46';
+  const VERSION = '47';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -935,9 +935,11 @@
   // Pops up once per chosen name on this phone: the first time the app is opened with that name already chosen.
   // A name picked a moment ago is skipped until the next opening, so it never lands on top of the welcome screens.
   const surveyKey = () => `rota:survey:${state.me}`;
-  let pickedNow = false;
+  let pickedNow = false, surveyTimer = 0;
   function maybeSurvey() {
-    if (!SURVEY_ON || !state.me || pickedNow || LS.get(surveyKey()) || state.review || $sheet.open) return;
+    if (!SURVEY_ON || !state.me || pickedNow || LS.get(surveyKey())) return;
+    // Something else is on screen (a sheet, the year review): try again shortly instead of giving up.
+    if (state.review || $sheet.open || document.hidden) { clearTimeout(surveyTimer); surveyTimer = setTimeout(maybeSurvey, 4000); return; }
     LS.set(surveyKey(), 'shown');
     openSurvey();
   }
@@ -1203,8 +1205,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); flushViewed(); return; }
     if (!state.sheet) return;
+    // Every return to the app counts as an opening for the survey, also in an installed app that was never closed.
+    pickedNow = false; clearTimeout(surveyTimer); surveyTimer = setTimeout(maybeSurvey, 1500);
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) {
-      pickedNow = false; setTimeout(maybeSurvey, 2500);
       track('כניסה');
       state.date = todayIso(); state.view = state.me ? 'me' : 'day'; state.peek = null; state.person = state.me; state.filter = 'all'; derived = null;
     }
@@ -1222,7 +1225,7 @@
     render();
   }
 
-  setTimeout(maybeSurvey, 2500);
+  surveyTimer = setTimeout(maybeSurvey, 1500);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     // When a new version of the app takes over, reload once so nobody keeps using the old screens.
