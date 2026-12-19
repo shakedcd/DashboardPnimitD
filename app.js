@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '49';
+  const VERSION = '50';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -86,6 +86,16 @@
   }
 
   /* ---------- state ---------- */
+  // A name that was chosen in a spelling the app no longer lists moves to that person's one name.
+  // The remembered days are dropped, so the move itself is not reported as a change in the schedule.
+  (function () {
+    const was = LS.get('rota:me'), now = was && R.sameName(was);
+    if (!now || now === was) return;
+    LS.set('rota:me', now);
+    const done = LS.get(`rota:survey:${was}`);
+    if (done && !LS.get(`rota:survey:${now}`)) LS.set(`rota:survey:${now}`, done);
+    for (const k of ['survey', 'seen2', 'chg2']) LS.del(`rota:${k}:${was}`);
+  })();
   const params = new URLSearchParams(location.search);
   const state = {
     sheet: sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),

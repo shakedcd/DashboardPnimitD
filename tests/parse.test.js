@@ -147,4 +147,25 @@ assert.strictEqual(R.personDay(two[0], first, r2).side, 'blue');
 assert.strictEqual(V.stats(two, r2, bp.person, 2027, R, H).duty.backup, 2);
 assert.strictEqual(V.stats(two, r2, first, 2027, R, H).duty.backup, 0);
 
+// every way the "כונן" column writes one of these people is that person; an hour after the name is kept
+for (const e of R.BACKUP_PEOPLE) {
+  for (const a of e.also) {
+    assert.strictEqual(R.backupCell(a), e.person);
+    assert.strictEqual(R.backupCell(`${a} מ16:00`), `${e.person} מ16:00`);
+    assert.strictEqual(R.backupCell(`${a} / כהן`), `${e.person} / כהן`);
+    // outside the column only a respelling is the same person; a first name is not
+    assert.strictEqual(R.sameName(a), e.respelled ? e.person : a);
+  }
+  assert.strictEqual(R.sameName(e.person), e.person);
+}
+// a name typed in several spellings: all the duties are counted for the one person
+const sp = R.BACKUP_PEOPLE.find((e) => e.respelled);
+const spelled = parse(sheet(
+  ...[sp.person, ...sp.also].map((name, i) => row(d(2027, 3, i + 1), 'שני', `דנה, ${sp.person}`, 'מיכל', 'רון', null, name, null)),
+), '2027-03');
+assert.deepStrictEqual(spelled.map((x) => x.backup[0]), spelled.map(() => sp.person));
+const r3 = R.buildRoster(spelled, []);
+assert.ok(sp.also.every((a) => !r3.names.includes(a)), 'the other spellings are not listed as separate people');
+assert.strictEqual(V.stats(spelled, r3, sp.person, 2027, R, H).duty.backup, spelled.length);
+
 console.log('parse tests passed');

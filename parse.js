@@ -69,12 +69,16 @@
     return null;
   }
 
-  // The senior on call ("כונן") is written sometimes by first name and sometimes by surname. In that column
-  // only, both mean the same person; in the team lists the first name on its own is somebody else.
+  // The senior on call ("כונן") is not always written the same way. In that column only, these are one person:
   //   person: the name used for this person everywhere in the app
   //   also:   other ways the "כונן" column writes the same person
-  //   full:   how the person is shown in the "כונן" column
-  const BACKUP_PEOPLE = [{ person: 'עפרוני', also: ['עמית'], full: 'עמית עפרוני' }];
+  //   full:   how the person is shown in the "כונן" column, when that is more than `person`
+  const BACKUP_PEOPLE = [
+    // Written by first name or by surname. In the team lists the first name on its own is somebody else.
+    { person: 'עפרוני', also: ['עמית'], full: 'עמית עפרוני' },
+    // One name typed in several spellings.
+    { person: 'מאיסא', also: ['מיסאא', 'מייסא', 'מאיסאא'], respelled: true },
+  ];
   const word = (w, tail) => new RegExp(`(^|[^א-ת])${w}${tail || ''}(?![א-ת"״'׳])`, 'g');
 
   /** A cell of the "כונן" column, with each of these people written one way. */
@@ -82,8 +86,9 @@
     let t = text;
     for (const p of BACKUP_PEOPLE) {
       for (const a of p.also) {
-        // "עמית ע." is the same person too: the first name with the surname's initial
-        const alias = word(a, `(?:\\s+${p.person[0]}['׳.]?)?`);
+        // "עמית ע." is the same person too: a first name with the surname's initial (but not "מ16", an hour)
+        const initial = p.full && p.full.startsWith(`${a} `) ? `(?:\\s+${p.person[0]}['׳.]?(?![א-ת0-9]))?` : '';
+        const alias = word(a, initial);
         t = word(p.person).test(t) ? t.replace(alias, '$1') : t.replace(alias, `$1${p.person}`);
       }
     }
@@ -92,7 +97,12 @@
   /** How a person is shown in the "כונן" column. */
   function backupLabel(person) {
     const p = BACKUP_PEOPLE.find((x) => x.person === person);
-    return p ? p.full : person;
+    return (p && p.full) || person;
+  }
+  /** The one name of a person whose name the app used to list in another spelling. */
+  function sameName(name) {
+    const p = BACKUP_PEOPLE.find((x) => x.respelled && x.also.includes(name));
+    return p ? p.person : name;
   }
 
   /** Grid of one month tab -> { ym, days: [...] }. Only days inside `ym` are kept,
@@ -360,5 +370,5 @@
     return res;
   }
 
-  return { MONTHS, DAYS, tabName, gvizToRows, parseMonth, members, buildRoster, people, dayItems, personDay, kindOf, iso, backupCell, backupLabel, BACKUP_PEOPLE };
+  return { MONTHS, DAYS, tabName, gvizToRows, parseMonth, members, buildRoster, people, dayItems, personDay, kindOf, iso, backupCell, backupLabel, sameName, BACKUP_PEOPLE };
 });
