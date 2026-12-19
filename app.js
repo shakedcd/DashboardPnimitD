@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '50';
+  const VERSION = '51';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -54,7 +54,7 @@
   const isSenior = (n) => SENIORS.has(String(n || '').trim());
   /** A name as HTML: seniors in bold, the queen with her crown. */
   const nm = (n, shown) => (isSenior(n) ? `<b class="sr">${n === QUEEN ? '👑 ' : ''}${esc(shown || n)}</b>` : esc(shown || n));
-  const nms = (list) => list.map(nm).join(', ');
+  const nms = (list) => list.map((n) => nm(n)).join(', '); // one argument each: map() would hand the position in as the name to show
   const LETTER = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 
   /** One-line summary of a person's day: { cls, text, duty }. */
