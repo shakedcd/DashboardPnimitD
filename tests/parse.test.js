@@ -122,4 +122,29 @@ const typed = parse(sheet(
 ), '2027-01');
 assert.deepStrictEqual(typed.map((x) => [x.date, x.ward[0]]), [['2027-01-14', 'רון'], ['2027-01-15', 'גלית']]);
 
+// ---- the "כונן" column writes one senior in two ways; there, and only there, both are the same person ----
+const bp = R.BACKUP_PEOPLE[0], first = bp.also[0];
+assert.strictEqual(R.backupCell(first), bp.person);
+assert.strictEqual(R.backupCell(bp.person), bp.person);
+assert.strictEqual(R.backupCell(`${first} ${bp.person}`), bp.person, 'the full name is one person, not two');
+assert.strictEqual(R.backupCell(`${first} עד 16:00`), `${bp.person} עד 16:00`);
+assert.strictEqual(R.backupCell('כהן'), 'כהן', 'other names are left alone');
+assert.strictEqual(R.backupLabel(bp.person), bp.full);
+assert.strictEqual(R.backupLabel('כהן'), 'כהן');
+const two = parse(sheet(
+  row(d(2027, 3, 1), 'שני', `דנה, ${first}`, `מיכל, ${bp.person}`, 'רון', null, first, null),      // written by first name
+  row(d(2027, 3, 2), 'שלישי', `דנה, ${first}`, `מיכל, ${bp.person}`, 'רון', null, bp.person, null),  // written by surname
+  row(d(2027, 3, 3), 'רביעי', `דנה, ${first}`, `מיכל, ${bp.person}`, first, null, 'כהן', null),      // in any other column the first name is somebody else
+), '2027-03');
+assert.deepStrictEqual(two.map((x) => x.backup[0]), [bp.person, bp.person, 'כהן']);
+assert.strictEqual(two[0].blue, `דנה, ${first}`, 'team lists are not touched');
+assert.deepStrictEqual(two[2].ward, [first], 'nor is the ward on-call column');
+const r2 = R.buildRoster(two, [first, bp.person]);
+assert.deepStrictEqual(two.map((x) => R.personDay(x, bp.person, r2).oncall.map((o) => o.type)), [['backup'], ['backup'], []]);
+assert.deepStrictEqual(two.map((x) => R.personDay(x, first, r2).oncall.map((o) => o.type)), [[], [], ['ward']], 'the other person with that first name gets no "כונן" duty');
+assert.strictEqual(R.personDay(two[0], first, r2).side, 'blue');
+// the yearly numbers follow
+assert.strictEqual(V.stats(two, r2, bp.person, 2027, R, H).duty.backup, 2);
+assert.strictEqual(V.stats(two, r2, first, 2027, R, H).duty.backup, 0);
+
 console.log('parse tests passed');

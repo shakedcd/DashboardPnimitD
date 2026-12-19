@@ -69,6 +69,32 @@
     return null;
   }
 
+  // The senior on call ("כונן") is written sometimes by first name and sometimes by surname. In that column
+  // only, both mean the same person; in the team lists the first name on its own is somebody else.
+  //   person: the name used for this person everywhere in the app
+  //   also:   other ways the "כונן" column writes the same person
+  //   full:   how the person is shown in the "כונן" column
+  const BACKUP_PEOPLE = [{ person: 'עפרוני', also: ['עמית'], full: 'עמית עפרוני' }];
+  const word = (w, tail) => new RegExp(`(^|[^א-ת])${w}${tail || ''}(?![א-ת"״'׳])`, 'g');
+
+  /** A cell of the "כונן" column, with each of these people written one way. */
+  function backupCell(text) {
+    let t = text;
+    for (const p of BACKUP_PEOPLE) {
+      for (const a of p.also) {
+        // "עמית ע." is the same person too: the first name with the surname's initial
+        const alias = word(a, `(?:\\s+${p.person[0]}['׳.]?)?`);
+        t = word(p.person).test(t) ? t.replace(alias, '$1') : t.replace(alias, `$1${p.person}`);
+      }
+    }
+    return clean(t);
+  }
+  /** How a person is shown in the "כונן" column. */
+  function backupLabel(person) {
+    const p = BACKUP_PEOPLE.find((x) => x.person === person);
+    return p ? p.full : person;
+  }
+
   /** Grid of one month tab -> { ym, days: [...] }. Only days inside `ym` are kept,
       which also protects against Google returning a different tab. */
   function parseMonth(rows, ym) {
@@ -149,7 +175,7 @@
         }
         for (const key of ['ward', 'er', 'backup', 'notes']) {
           const v = get(r, col[key]);
-          if (v) cur[key].push(v);
+          if (v) cur[key].push(key === 'backup' ? backupCell(v) : v);
         }
       }
       days.push(cur);
@@ -334,5 +360,5 @@
     return res;
   }
 
-  return { MONTHS, DAYS, tabName, gvizToRows, parseMonth, members, buildRoster, people, dayItems, personDay, kindOf, iso };
+  return { MONTHS, DAYS, tabName, gvizToRows, parseMonth, members, buildRoster, people, dayItems, personDay, kindOf, iso, backupCell, backupLabel, BACKUP_PEOPLE };
 });

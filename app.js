@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '48';
+  const VERSION = '49';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -53,7 +53,7 @@
   const QUEEN = 'מזרחי';
   const isSenior = (n) => SENIORS.has(String(n || '').trim());
   /** A name as HTML: seniors in bold, the queen with her crown. */
-  const nm = (n) => (isSenior(n) ? `<b class="sr">${n === QUEEN ? '👑 ' : ''}${esc(n)}</b>` : esc(n));
+  const nm = (n, shown) => (isSenior(n) ? `<b class="sr">${n === QUEEN ? '👑 ' : ''}${esc(shown || n)}</b>` : esc(shown || n));
   const nms = (list) => list.map(nm).join(', ');
   const LETTER = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 
@@ -403,9 +403,13 @@
     return `<div class="legend">${mine}${o.students ? '<span><i class="stud"></i>סטודנטים</span>' : ''}<span><i class="hol"></i>חג</span><span><i class="restkey"></i>שבתון</span>${o.extra || ''}</div>`;
   }
   /** An on-call cell as written in the sheet, with a senior's name in bold. */
-  function dutyHtml(raw, roster) {
+  function dutyHtml(raw, roster, type) {
     const ps = R.people(raw, roster);
-    const t = ps.length === 1 && ps[0].person && raw.includes(ps[0].person) ? esc(raw).replace(esc(ps[0].person), nm(ps[0].person)) : esc(raw);
+    // In the "כונן" column a person the sheet writes in more than one way is shown by full name.
+    const shown = (p) => (type === 'backup' ? R.backupLabel(p) : p);
+    let t = esc(raw);
+    if (ps.length === 1 && ps[0].person && raw.includes(ps[0].person)) t = t.replace(esc(ps[0].person), nm(ps[0].person, shown(ps[0].person)));
+    else for (const m of ps) if (m.person && shown(m.person) !== m.person) t = t.replace(esc(m.person), esc(shown(m.person)));
     return { html: t, people: ps };
   }
 
@@ -469,7 +473,7 @@
       if (!day[type].length) return '';
       let mine = false;
       const body = day[type].map((raw) => {
-        const d = dutyHtml(raw, roster);
+        const d = dutyHtml(raw, roster, type);
         if (me && d.people.some((m) => m.person === me)) mine = true;
         return d.html;
       }).join(', ');
@@ -503,12 +507,12 @@
       const list = day[type];
       const body = list.length
         ? list.map((raw) => {
-          const d = dutyHtml(raw, roster), ps = d.people;
+          const d = dutyHtml(raw, roster, type), ps = d.people;
           const p = ps.length === 1 ? ps[0].person : null;
           const mine = me && ps.some((x) => x.person === me) ? 'mine' : '';
           return p
             ? `<button type="button" class="${mine}" data-act="person" data-p="${esc(p)}">${d.html}</button>`
-            : `<em class="${mine}" style="color:inherit;font-weight:700">${esc(raw)}</em>`;
+            : `<em class="${mine}" style="color:inherit;font-weight:700">${d.html}</em>`;
         }).join('')
         : '<em>—</em>';
       return `<div><span>${label}</span>${body}</div>`;
@@ -637,8 +641,8 @@
     const dates = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
     let h = '';
       const { byDate: bd, roster: ro } = derive();
-      const cellOf = (list) => list.map((raw) => {
-        const d = dutyHtml(raw, ro);
+      const cellOf = (list, type) => list.map((raw) => {
+        const d = dutyHtml(raw, ro, type);
         return who && d.people.some((m) => m.person === who) ? `<mark>${d.html}</mark>` : d.html;
       }).join(', ');
       const drows = dates.map((d) => ({ d, day: bd.get(d) })).filter((x) => x.day && (x.day.ward.length || x.day.er.length || x.day.backup.length));
@@ -646,7 +650,7 @@
         const pill = (cls, label, body) => (body ? `<span class="dp ${cls}"><small>${label}</small>${body}</span>` : '');
         const rowOf = ({ d, day }) => `<button type="button" class="${d === today ? 'now' : ''} ${restCls(d)}" data-act="goto" data-date="${d}">
             <b>${dayNum(d)}<small>${R.DAYS[dow(d)]}</small></b>
-            <span class="dps">${pill('ward', 'מחלקה', cellOf(day.ward))}${pill('er', 'מיון', cellOf(day.er))}${pill('backup', 'כונן', cellOf(day.backup))}</span></button>`;
+            <span class="dps">${pill('ward', 'מחלקה', cellOf(day.ward))}${pill('er', 'מיון', cellOf(day.er))}${pill('backup', 'כונן', cellOf(day.backup, 'backup'))}</span></button>`;
         // One collapsible block per week; only the week of the chosen day starts open.
         const openWk = weekStart(ymOf(state.date) === ym ? state.date : today);
         const groups = new Map();
