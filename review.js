@@ -14,7 +14,7 @@
   const bump = (map, k) => map.set(k, (map.get(k) || 0) + 1);
 
   /** Numbers for one person and one calendar year. R = Rota (parse.js), H = Holidays. */
-  function stats(days, roster, who, year, R, H, standIn) {
+  function stats(days, roster, who, year, R, H) {
     const s = {
       who, year, months: new Set(), daysSeen: 0,
       work: 0, blue: 0, orange: 0,
@@ -83,7 +83,7 @@
     s.topPlaces = top(s.places, 3);
     s.busiestMonth = s.dutyTotal ? s.dutyByMonth.indexOf(Math.max(...s.dutyByMonth)) : -1;
     s.favDow = s.dutyTotal ? s.dutyByDow.indexOf(Math.max(...s.dutyByDow)) : -1;
-    s.persona = persona(who, roster && roster.names, standIn);
+    s.persona = persona(who, roster && roster.names);
     s.empty = !s.work && !s.dutyTotal && !s.vacation && !s.students;
     return s;
   }
@@ -148,13 +148,11 @@
     ['🎖️', 'אות ההצטיינות', 'מקצועיות שרואים מרחוק.'],
   ];
   const hash = (t) => { let h = 7; for (const c of String(t)) h = (h * 31 + c.codePointAt(0)) % 100003; return h; };
-  /** Titles are handed out over the whole roster so that no two doctors share one.
-      `standIn` ({ name: senior }) gives a name the fixed title of that senior; the demo's invented seniors use it. */
-  function persona(who, names, standIn) {
+  /** Titles are handed out over the whole roster so that no two doctors share one. */
+  function persona(who, names) {
     const pack = (a) => ({ emoji: a[0], title: a[1], why: a[2] });
-    const fixed = (n) => FIXED[(standIn && standIn[n]) || n];
-    if (fixed(who)) return pack(fixed(who));
-    const all = [...new Set([...(names || []), who])].filter((n) => !fixed(n)).sort();
+    if (FIXED[who]) return pack(FIXED[who]);
+    const all = [...new Set([...(names || []), who])].filter((n) => !FIXED[n]).sort();
     const taken = new Set(); let mine = 0;
     for (const n of all) {
       let i = hash(n) % POOL.length;

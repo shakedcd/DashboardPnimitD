@@ -1,6 +1,6 @@
 /* Offline support: the app shell is cached; rota data is cached by the app itself. */
-const CACHE = 'rota-shell-v52';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'parse.js', 'holidays.js', 'review.js', 'demo.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon.svg', 'icons/ichilov.png'];
+const CACHE = 'rota-shell-v53';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'parse.js', 'holidays.js', 'review.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon.svg', 'icons/ichilov.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting()));

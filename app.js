@@ -1,7 +1,7 @@
 /* Ward rota app: a personal view and a whole-ward view on top of a Google Sheet. */
 (function () {
   'use strict';
-  const VERSION = '52';
+  const VERSION = '53';
   // Usage log: when a web-app address is set here, each opening adds one row to a private sheet of the ward's admin.
   // Only the chosen name, the event, the device type and the app version are sent. Never the rota or its sheet id.
   const USAGE_URL = '';
@@ -15,18 +15,12 @@
   const $sheet = document.getElementById('sheet');
   const $story = document.getElementById('story');
   const V = window.Review;
-  // "?demo" in the address opens the app on an invented ward (demo.js) instead of a Google Sheet.
-  const params = new URLSearchParams(location.search);
-  const Demo = window.RotaDemo;
-  const DEMO = params.has('demo');
 
   /* ---------- small helpers ---------- */
-  // The demo keeps what it remembers under its own names, so trying it never touches a real rota saved on the same phone.
-  const stored = (k) => (DEMO ? `demo:${k}` : k);
   const LS = {
-    get(k) { try { return JSON.parse(localStorage.getItem(stored(k))); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(stored(k), JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } },
-    del(k) { try { localStorage.removeItem(stored(k)); } catch (e) { /* ignore */ } },
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n) => String(n).padStart(2, '0');
@@ -55,12 +49,8 @@
   const KIND = { vacation: 'חופש', sick: 'מחלה', reserve: 'מילואים', students: 'סטודנטים', postcall: 'אחרי תורנות' };
   const OFF = ['vacation', 'sick', 'reserve'];
   // Senior doctors are shown in bold wherever a name appears; the head of the ward also gets a crown.
-  const REAL_SENIORS = ['מזרחי', 'עפרוני', 'משה', 'מרדי', 'פלג']; // the head of the ward first
-  const DEMO_SENIORS = (DEMO && Demo && Demo.SENIORS) || [];
-  const SENIORS = new Set(DEMO ? DEMO_SENIORS : [...REAL_SENIORS, 'מיכל פלג']);
-  const QUEEN = DEMO ? DEMO_SENIORS[0] : REAL_SENIORS[0];
-  // In the year review each invented senior of the demo takes the title of the real senior in the same place.
-  const STAND_IN = DEMO ? Object.fromEntries(DEMO_SENIORS.map((n, i) => [n, REAL_SENIORS[i]])) : null;
+  const SENIORS = new Set(['מזרחי', 'עפרוני', 'משה', 'מרדי', 'פלג', 'מיכל פלג']);
+  const QUEEN = 'מזרחי';
   const isSenior = (n) => SENIORS.has(String(n || '').trim());
   /** A name as HTML: seniors in bold, the queen with her crown. */
   const nm = (n, shown) => (isSenior(n) ? `<b class="sr">${n === QUEEN ? '👑 ' : ''}${esc(shown || n)}</b>` : esc(shown || n));
@@ -106,8 +96,9 @@
     if (done && !LS.get(`rota:survey:${now}`)) LS.set(`rota:survey:${now}`, done);
     for (const k of ['survey', 'seen2', 'chg2']) LS.del(`rota:${k}:${was}`);
   })();
+  const params = new URLSearchParams(location.search);
   const state = {
-    sheet: DEMO ? 'demo' : sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),
+    sheet: sheetIdFrom(params.get('sheet')) || LS.get('rota:sheet'),
     view: LS.get('rota:me') ? 'me' : 'day', // opens on "הסידור שלי"; without a chosen name, on the ward
     date: todayIso(),
     me: LS.get('rota:me'),
@@ -126,7 +117,7 @@
   let seq = 0;
 
   function rememberSheet() {
-    if (!state.sheet || DEMO) return; // the demo has no sheet to remember, and its address stays "?demo"
+    if (!state.sheet) return;
     LS.set('rota:sheet', state.sheet);
     // Keep the sheet in the address so "Add to Home Screen" and shared links carry it.
     if (sheetIdFrom(params.get('sheet')) !== state.sheet) {
@@ -149,17 +140,11 @@
   }
   /** One month from the sheet, with a second try when the network hiccups. */
   function fetchMonth(ym) {
-    if (DEMO) return demoMonth(ym);
     const once = () => slot().then(() => jsonpOnce(ym)).then((t) => { release(); return t; }, (e) => { release(); throw e; });
     return once().catch((e) => {
       if (e.message !== 'net') throw e;
       return new Promise((r) => setTimeout(r, 1200)).then(once);
     });
-  }
-
-  /** The demo's "sheet": demo.js writes the month on the spot, in the same shape Google answers in. */
-  function demoMonth(ym) {
-    return new Promise((resolve, reject) => { if (Demo) resolve(Demo.table(ym)); else reject(new Error('net')); });
   }
 
   function jsonpOnce(ym) {
@@ -199,7 +184,7 @@
           if (!LS.get('rota:sig0')) LS.set('rota:sig0', Date.now());
           if (sigs[ym] !== table.sig) { sigs[ym] = table.sig; LS.set('rota:sig', sigs); }
         }
-        if (!DEMO) LS.set(`rota:m:${ym}`, state.months[ym]); // the demo is rebuilt on every opening, there is nothing to keep
+        LS.set(`rota:m:${ym}`, state.months[ym]);
         delete failed[ym];
         state.error = null;
         derived = null;
@@ -216,7 +201,6 @@
   }
 
   function loadCached() {
-    if (DEMO) return;
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -339,7 +323,7 @@
   };
 
   function track(event, extra) {
-    if (!USAGE_URL || DEMO) return;
+    if (!USAGE_URL) return;
     try {
       const ua = navigator.userAgent;
       const device = /iPhone|iPad|iPod/.test(ua) ? 'אייפון' : /Android/.test(ua) ? 'אנדרואיד' : 'מחשב';
@@ -383,10 +367,8 @@
     <div class="userbar">
       ${state.me ? `<button type="button" class="logged" data-act="search-me"><i></i>מחובר: <b>${nm(state.me)}</b></button>` : '<button type="button" class="logged out" data-act="search-me">לא נבחר שם · בחירה</button>'}
       <button type="button" class="tourlink" data-act="tour">▶ סרטון הדרכה</button>
-    </div>${demoBar()}${banner()}`;
+    </div>${banner()}`;
   }
-  /** Shown on every screen of the demo, so invented doctors are never taken for real ones. */
-  const demoBar = () => (DEMO ? '<div class="demo-bar"><b>הדגמה</b>מחלקה מומצאת · כל השמות בדויים</div>' : '');
 
   function banner() {
     if (!state.error || state.busy) return '';
@@ -838,7 +820,6 @@
         <button class="primary" type="submit">המשך</button>
         ${err ? `<div class="err">${esc(err)}</div>` : ''}
       </form>
-      <button type="button" class="link" data-act="demo">אין קישור? הצצה בהדגמה עם מחלקה מומצאת</button>
     </div>`;
   }
 
@@ -867,9 +848,8 @@
       : (state.busy ? '<div class="skeleton"></div><div class="skeleton"></div>' : banner());
     $tabs.hidden = true;
     $app.innerHTML = `<div class="onboard">
-      ${demoBar()}
       <h1>מי את/ה?</h1>
-      <p>${DEMO ? 'בהדגמה בוחרים אחד מהרופאים הבדויים (החץ פותח את הרשימה), והאפליקציה נפתחת על הסידור שלו.' : 'מקלידים את השם ובוחרים מההצעות. עושים את זה פעם אחת, והאפליקציה תיפתח תמיד על הסידור שלך.'}</p>
+      <p>מקלידים את השם ובוחרים מההצעות. עושים את זה פעם אחת, והאפליקציה תיפתח תמיד על הסידור שלך.</p>
       ${body}
       <button type="button" class="link" data-act="tour">▶ איך זה עובד? סרטון של דקה</button>
       <button type="button" class="link" data-act="skip-me">דילוג, רק להציץ בסידור</button>
@@ -908,7 +888,7 @@
   }
 
   function openSettings() {
-    const link = `${location.origin}${location.pathname}?${DEMO ? 'demo' : `sheet=${state.sheet}`}`;
+    const link = `${location.origin}${location.pathname}?sheet=${state.sheet}`;
     $sheet.innerHTML = `<div class="sheet">
       <h2>הגדרות <button type="button" data-act="close">סגירה</button></h2>
       <button type="button" class="tour-btn" data-act="tour"><img src="media/tour-en.jpg" alt=""><span><b>סרטון הדרכה</b><small>סיור של דקה באפליקציה, עם הסבר בקול</small></span></button>
@@ -923,13 +903,9 @@
         <li>אנדרואיד: בכרום פותחים את התפריט (⋮) ואז "הוספה למסך הבית" או "התקנת האפליקציה".</li>
       </ol>
       <h3>מקור הנתונים</h3>
-      ${DEMO ? `<button type="button" class="secondary" data-act="demo-sheet">הצגת גיליון ההדגמה</button>
-      <button type="button" class="secondary" data-act="demo-reset">התחלת ההדגמה מחדש</button>
-      <button type="button" class="secondary" data-act="demo-exit">יציאה מההדגמה</button>
-      <p class="fine">זו הדגמה: הסידור נוצר במכשיר הזה ממחלקה מומצאת, באותו מבנה של הגיליון האמיתי. שום דבר לא נקרא מגיליון ושום דבר לא נשלח החוצה.</p>`
-    : `<button type="button" class="secondary" data-act="open-sheet">פתיחת הגיליון המקורי</button>
+      <button type="button" class="secondary" data-act="open-sheet">פתיחת הגיליון המקורי</button>
       <button type="button" class="secondary" data-act="reset">החלפת גיליון</button>
-      <p class="fine">הנתונים נקראים ישירות מהגיליון בכל פתיחה, ונשמרים במכשיר כדי שהאפליקציה תעבוד גם בלי קליטה.</p>`}
+      <p class="fine">הנתונים נקראים ישירות מהגיליון בכל פתיחה, ונשמרים במכשיר כדי שהאפליקציה תעבוד גם בלי קליטה.</p>
       ${USAGE_URL ? '<p class="fine">לצורך שיפור האפליקציה נרשמות כניסות: השם שנבחר, השעה, סוג המכשיר והמסך שנפתח. הנתונים גלויים רק למי שמנהל את האפליקציה.</p>' : ''}
       <p class="fine">גרסה ${VERSION}</p>
     </div>`;
@@ -966,7 +942,7 @@
       <h3>מה לשפר או להוסיף?</h3>
       <textarea class="field" id="survey-text" rows="3" maxlength="600" placeholder="כל רעיון, באג או בקשה…"></textarea>
       <button type="button" class="primary" data-act="survey-send" disabled>שליחה</button>
-      <p class="fine">${DEMO ? 'זו הדגמה: המשוב לא נשלח לשום מקום.' : `המשוב נשלח עם השם שבחרת (${esc(state.me || 'ללא שם')}) ורק מי שמנהל את האפליקציה רואה אותו.`}</p>
+      <p class="fine">המשוב נשלח עם השם שבחרת (${esc(state.me || 'ללא שם')}) ורק מי שמנהל את האפליקציה רואה אותו.</p>
     </div>`;
     if (!$sheet.open) { if ($sheet.showModal) $sheet.showModal(); else $sheet.setAttribute('open', ''); }
   }
@@ -1011,7 +987,7 @@
     } else {
       const { roster } = derive();
       const days = yms.flatMap((ym) => (state.months[ym] ? state.months[ym].days : []));
-      const st = V.stats(days, roster, rv.who, rv.year, R, H, STAND_IN);
+      const st = V.stats(days, roster, rv.who, rv.year, R, H);
       storySlides = V.slides(st, { mine: rv.who === state.me, esc, name: nm, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange, partial: rv.year === new Date().getFullYear() && new Date().getMonth() < 11 });
       rv.i = Math.max(0, Math.min(rv.i, storySlides.length - 1));
       theme = storySlides[rv.i].theme;
@@ -1167,21 +1143,13 @@
       body.set(SURVEY_FIELDS.stars, String(survey.stars));
       body.set(SURVEY_FIELDS.useful, useful);
       body.set(SURVEY_FIELDS.text, `${$sheet.querySelector('#survey-text').value.trim()} [גרסה ${VERSION}]`.trim());
-      if (!DEMO) fetch(SURVEY_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
+      fetch(SURVEY_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
       if (state.me) LS.set(surveyKey(), 'sent');
-      $sheet.innerHTML = `<div class="sheet survey done"><div class="big">🙏</div><h2>תודה רבה!</h2><p class="lead">${DEMO ? 'בהדגמה המשוב לא נשלח לשום מקום.' : 'המשוב התקבל.'}</p><button type="button" class="primary" data-act="close">סגירה</button></div>`;
+      $sheet.innerHTML = '<div class="sheet survey done"><div class="big">🙏</div><h2>תודה רבה!</h2><p class="lead">המשוב התקבל.</p><button type="button" class="primary" data-act="close">סגירה</button></div>';
     }
     else if (act === 'peek') { const d = +el.dataset.d; state.peek = d ? addDays(state.peek || todayIso(), d) : null; if (state.peek === todayIso()) state.peek = null; render(); }
     else if (act === 'names-toggle') { const box = el.closest('.combo'); box.dataset.all = box.dataset.all === '1' ? '0' : '1'; filterPicker(box.querySelector('#pick-q')); }
     else if (act === 'close') { closeSettings(); }
-    else if (act === 'demo') { location.href = `${location.pathname}?demo`; }
-    else if (act === 'demo-exit') { location.href = location.pathname; }
-    else if (act === 'demo-sheet') { window.open(`demo-sheet.html?ym=${ymOf(state.date)}`, '_blank', 'noopener'); }
-    else if (act === 'demo-reset') {
-      if (!confirm('להתחיל את ההדגמה מחדש? השם שנבחר בהדגמה יישכח.')) return;
-      try { Object.keys(localStorage).filter((k) => k.startsWith('demo:')).forEach((k) => localStorage.removeItem(k)); } catch (err) { /* ignore */ }
-      location.replace(`${location.pathname}?demo`);
-    }
     else if (act === 'open-sheet') { window.open(`https://docs.google.com/spreadsheets/d/${state.sheet}/edit`, '_blank', 'noopener'); }
     else if (act === 'reset') {
       if (!confirm('להחליף את הגיליון? הסידור השמור במכשיר יימחק.')) return;
