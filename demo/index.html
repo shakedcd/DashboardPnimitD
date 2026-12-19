@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RotaLayer · הדגמה</title>
+  <meta name="description" content="RotaLayer demo: a ward rota app with AI scheduling of next month's on-calls. An invented ward; every name is fictional.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#2447d6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c3391" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="RotaLayer">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="app" aria-live="polite"></div>
+  <nav id="tabs" class="tabs" hidden>
+    <button data-view="me" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.500 2 7.500 6"/></svg>
+      <span data-he="הסידור שלי" data-en="My rota">הסידור שלי</span>
+    </button>
+    <button data-view="day" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4M7.500 14h9M7.500 17h6"/></svg>
+      <span data-he="המחלקה" data-en="Ward">המחלקה</span>
+    </button>
+    <button data-view="plan" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l1.700 4.300 4.300 1.700-4.300 1.700L12 15.500l-1.700-4.300L6 9.500l4.300-1.700z"/><path d="M18.500 14.500l.800 2 2 .800-2 .800-.800 2-.800-2-2-.800 2-.800zM5.500 15.500l.600 1.500 1.500.600-1.500.600-.600 1.500-.600-1.500-1.500-.600 1.500-.600z"/></svg>
+      <span data-he="שיבוץ AI" data-en="AI scheduling">שיבוץ AI</span>
+    </button>
+  </nav>
+  <dialog id="sheet"></dialog>
+  <div id="story" hidden></div>
+  <script src="parse.js"></script>
+  <script src="holidays.js"></script>
+  <script src="review.js"></script>
+  <script src="demo.js"></script>
+  <script src="schedule.js"></script>
+  <script src="plan.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
