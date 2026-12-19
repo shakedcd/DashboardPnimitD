@@ -44,4 +44,82 @@ assert.strictEqual(st.postcall, 4);
 const cards = V.slides(st, { mine: true, esc: String, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange: (x, y) => `${x}-${y}`, partial: false });
 assert.ok(cards.length >= 5 && typeof cards.share === 'string' && !/undefined|NaN/.test(cards.share));
 assert.strictEqual(V.slides(V.stats(month.days, roster, 'אין כזה', 2026, R, H), { mine: false, esc: String, MONTHS: R.MONTHS, DAYS: R.DAYS, fmtRange: () => '', partial: false }).length, 2, 'an unknown name gets a short story');
+
+// ---- a day's block that starts above the row holding its date (the sheet's block for the 31st) ----
+// Columns: date, -, day, blue, orange, ward, ER, backup, remarks. `row()` takes them in that order.
+const row = (date, day, blue, orange, ward, er, backup, notes) => ({ c: [date, null, day, blue, orange, ward, er, backup, notes].map((v) => (typeof v === 'string' ? s(v) : v || null)) });
+const sheet = (...rows) => ({ cols: [], rows: [table.rows[0], ...rows] });
+const parse = (t, ym) => R.parseMonth(R.gvizToRows(t), ym).days;
+const day30 = [
+  row(d(2027, 3, 30), 'שלישי', 'דנה, יואב', 'מיכל, עידו', 'רון', 'גלית', 'כהן', 'נועם - חופש'),
+  row(null, null, null, null, 'עידו', null, null, 'דנה - סטודנטים'),
+  row(null, null, null, null, null, null, null, 'יואב - א.ת.'),
+  row(null, null, null, null, null, null, null, 'מיכל - כללית'),
+];
+const shifted = parse(sheet(
+  ...day30,
+  row(null, null, null, null, 'יואב', null, 'לוי', 'גלית - חופש'),          // first row of the 31st: its on-call line
+  row(null, null, 'דנה, רון', 'מיכל', 'נועם', null, null, null),             // second row of the 31st
+  row(d(2027, 3, 31), 'רביעי', 'גלית', 'עידו', null, null, null, 'רון - א.ת.'), // the date comes only on the third row
+  row(null, null, null, null, null, null, null, 'דנה - כללית'),
+), '2027-03');
+assert.deepStrictEqual(shifted.map((x) => x.date), ['2027-03-30', '2027-03-31']);
+assert.deepStrictEqual([shifted[0].ward, shifted[0].er, shifted[0].backup], [['רון', 'עידו'], ['גלית'], ['כהן']], 'the 30th keeps only its own on-call');
+assert.deepStrictEqual([shifted[1].ward, shifted[1].backup], [['יואב', 'נועם'], ['לוי']], 'the rows above the date belong to the 31st');
+assert.strictEqual(shifted[0].blue, 'דנה, יואב');
+assert.strictEqual(shifted[1].blue, 'דנה, רון, גלית');
+assert.strictEqual(shifted[1].orange, 'מיכל, עידו');
+assert.strictEqual(shifted[1].label, 'רביעי');
+assert.deepStrictEqual(shifted[0].notes, ['נועם - חופש', 'דנה - סטודנטים', 'יואב - א.ת.', 'מיכל - כללית']);
+assert.deepStrictEqual(shifted[1].notes, ['גלית - חופש', 'רון - א.ת.', 'דנה - כללית']);
+
+// the 31st's "כונן" is not filled in yet: its ward on-calls are still a second on-call line
+const noBackupYet = parse(sheet(
+  ...day30,
+  row(null, null, null, null, 'יואב', null, null, null),
+  row(null, null, null, null, 'נועם', null, null, null),
+  row(d(2027, 3, 31), 'רביעי', null, null, null, null, null, null),
+), '2027-03');
+assert.deepStrictEqual([noBackupYet[0].ward, noBackupYet[1].ward], [['רון', 'עידו'], ['יואב', 'נועם']]);
+
+// late rows that do belong to the day above stay there
+const late = parse(sheet(
+  ...day30,
+  row(null, null, null, null, 'סטודנט/ית - חן', null, null, null),            // a student joining the on-call
+  row(null, null, null, null, 'גיבוי - דנה מ16', null, null, null),            // a stand-by
+  row(d(2027, 3, 31), 'רביעי', 'גלית', 'עידו', null, null, null, null),       // a day with no on-call written yet
+  row(null, null, null, null, null, null, null, null),
+), '2027-03');
+assert.deepStrictEqual(late[0].ward, ['רון', 'עידו', 'סטודנט/ית - חן', 'גיבוי - דנה מ16']);
+assert.deepStrictEqual(late[1].ward, []);
+const ownOncall = parse(sheet(
+  ...day30,
+  row(null, null, null, null, 'נועם', null, null, null),                       // a third ward on-call, written after the remarks
+  row(d(2027, 3, 31), 'רביעי', 'גלית', 'עידו', 'יואב', null, 'לוי', null),    // the next day has its own on-call line
+), '2027-03');
+assert.deepStrictEqual([ownOncall[0].ward, ownOncall[1].ward], [['רון', 'עידו', 'נועם'], ['יואב']]);
+const lowWard = parse(sheet(
+  row(d(2027, 3, 30), 'שלישי', 'דנה', 'מיכל', null, null, 'כהן', null),      // ward on-calls written lower in the block
+  row(null, null, null, null, null, null, null, 'יואב - א.ת.'),
+  row(null, null, null, null, 'רון', null, null, null),
+  row(null, null, null, null, 'עידו', null, null, null),
+  row(d(2027, 3, 31), 'רביעי', 'גלית', 'עידו', null, null, null, null),
+), '2027-03');
+assert.deepStrictEqual([lowWard[0].ward, lowWard[1].ward], [['רון', 'עידו'], []], 'a first group of ward on-calls is not a new block');
+const backupBelow = parse(sheet(                                               // "כונן" on the second row, as some months have it
+  row(d(2027, 3, 30), 'שלישי', 'דנה', 'מיכל', 'רון', null, null, null),
+  row(null, null, null, null, 'עידו', null, 'כהן', null),
+  row(null, null, null, null, null, null, null, 'יואב - א.ת.'),
+  row(d(2027, 3, 31), 'רביעי', 'גלית', 'עידו', 'יואב', null, null, null),
+  row(null, null, null, null, 'נועם', null, 'לוי', null),
+), '2027-03');
+assert.deepStrictEqual([backupBelow[0].backup, backupBelow[1].backup, backupBelow[1].ward], [['כהן'], ['לוי'], ['יואב', 'נועם']]);
+
+// a typo in the year of a typed date does not hide the day
+const typed = parse(sheet(
+  row(s('14/01/2027'), 'חמישי', 'דנה', 'מיכל', 'רון', null, 'כהן', null),
+  row(s('15/01/20277'), 'שישי', 'יואב', 'עידו', 'גלית', null, 'לוי', null),
+), '2027-01');
+assert.deepStrictEqual(typed.map((x) => [x.date, x.ward[0]]), [['2027-01-14', 'רון'], ['2027-01-15', 'גלית']]);
+
 console.log('parse tests passed');

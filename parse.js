@@ -58,7 +58,7 @@
       const c = row[i];
       if (c && typeof c === 'object' && c.date) return c.date;
       if (typeof c === 'string') {
-        const m = c.match(/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?$/);
+        const m = c.match(/^(\d{1,2})[./](\d{1,2})(?:[./]\d+)?$/); // the year is taken from the tab, so a typo in it is harmless
         if (m) {
           const a = +m[1], b = +m[2];
           if (b === mo && a <= 31) return iso(y, mo, a);
@@ -99,24 +99,60 @@
     const dateLimit = Math.max(1, col.day >= 0 ? col.day : col.blue);
     const get = (r, i) => (i >= 0 && typeof r[i] === 'string' ? r[i] : null);
 
-    const days = [];
-    let cur = null;
+    const has = (r, k) => !!get(r, col[k]);
+    const HEAD = ['blue', 'orange', 'ward', 'er', 'backup'];
+
+    // Every row that carries a date opens a day. `at` is that row, `from` is the first row of the day's block.
+    const marks = [];
     for (let i = h + 1; i < rows.length; i++) {
-      const r = rows[i];
-      const date = rowDate(r, ym, dateLimit);
-      if (date) {
-        cur = { date, label: get(r, col.day) || '', blue: '', orange: '', ward: [], er: [], backup: [], notes: [] };
-        days.push(cur);
+      const date = rowDate(rows[i], ym, dateLimit);
+      if (date) marks.push({ date, at: i, from: i });
+    }
+    // Normally the date sits on the first row of its block. In the sheet's block for the 31st it sits two rows
+    // lower, so read row by row, that day's on-call line and the start of its teams land on the 30th.
+    // A block that starts above its date is recognised by a second on-call line for the same day: once the
+    // previous day's on-call rows have ended (a row with nothing but remarks), a row just above the date holds
+    //   - a second "כונן", or
+    //   - a second group of ward on-calls, while the rows from the date down have no ward on-call of their own.
+    // A student's or a stand-by line ("סטודנט/ית - ...", "גיבוי - ...") is a late row of the same day, not a new block.
+    const LATE = /^(?:סטודנט|גיבוי)/;
+    for (let k = 1; k < marks.length; k++) {
+      const prev = marks[k - 1], m = marks[k];
+      const end = k + 1 < marks.length ? marks[k + 1].at : rows.length;
+      let ownWard = false;
+      for (let i = m.at; i < end && !ownWard; i++) ownWard = has(rows[i], 'ward');
+      let ended = false, backups = 0, wards = 0;
+      for (let i = prev.from; i < m.at; i++) {
+        const r = rows[i];
+        const ward = get(r, col.ward);
+        if (ended && m.at - i <= 3) {
+          const secondBackup = has(r, 'backup') && backups > 0;
+          const secondWards = !!ward && !LATE.test(ward) && wards > 0 && !ownWard;
+          if (secondBackup || secondWards) { m.from = i; break; }
+        }
+        if (has(r, 'backup')) backups++;
+        if (i > prev.from && !HEAD.some((key) => has(r, key))) ended = true;
+        if (ward && !ended) wards++; // ward on-calls of the day's own first line
       }
-      if (!cur) continue;
-      for (const k of ['blue', 'orange']) {
-        const v = get(r, col[k]);
-        if (v) cur[k] = cur[k] ? `${cur[k]}, ${v}` : v;
+    }
+
+    const days = [];
+    for (let k = 0; k < marks.length; k++) {
+      const m = marks[k];
+      const end = k + 1 < marks.length ? marks[k + 1].from : rows.length;
+      const cur = { date: m.date, label: get(rows[m.at], col.day) || '', blue: '', orange: '', ward: [], er: [], backup: [], notes: [] };
+      for (let i = m.from; i < end; i++) {
+        const r = rows[i];
+        for (const key of ['blue', 'orange']) {
+          const v = get(r, col[key]);
+          if (v) cur[key] = cur[key] ? `${cur[key]}, ${v}` : v;
+        }
+        for (const key of ['ward', 'er', 'backup', 'notes']) {
+          const v = get(r, col[key]);
+          if (v) cur[key].push(v);
+        }
       }
-      for (const k of ['ward', 'er', 'backup', 'notes']) {
-        const v = get(r, col[k]);
-        if (v) cur[k].push(v);
-      }
+      days.push(cur);
     }
     return { ym, days: days.filter((d) => d.date.startsWith(ym)) };
   }
