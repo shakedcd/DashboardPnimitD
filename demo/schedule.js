@@ -44,7 +44,8 @@
   const DEFAULTS = Object.fromEntries(RULES.map((r) => [r.key, r.def]));
   const ROLES = ['ward', 'er'];
   // How much each soft goal weighs. One broken "rather not" costs about as much as one on-call too many.
-  const W = { open: 100000, fair: 30, weekend: 25, er: 8, year: 2, avoid: 60, want: 45, near: 6 };
+  // An on-call left open outweighs them all, and most of all when it leaves a day with nobody in that role (`bare`).
+  const W = { open: 100000, bare: 150000, fair: 30, weekend: 25, er: 8, year: 2, avoid: 60, want: 45, near: 6 };
   const STEPS = 60000; // moves tried in one search; a fixed number, so every device reaches the same result
   const STARTS = 3;    // the search runs this many times from different first drafts, and the best month is kept
 
@@ -170,13 +171,15 @@
     const rnd = chance(`${input.seed || ''}|${days[0].date}|${turn}`);
     const P = people.length, S = slots.length;
     const costs = people.map((p) => price(c, p));
-    let open = S;
+    const have = days.map(() => [0, 0]); // residents on call per day and role
+    let open = S, bare = days.reduce((n, d) => n + (d.ward > 0) + (d.er > 0), 0); // roles of a day that have nobody yet
+    const gap = () => W.open * open + W.bare * bare;
 
     // put resident q into slot s (q = -1 empties it); the caller checks the rules
     const place = (s, q) => {
-      const a = who[s], d = slots[s].d;
-      if (a >= 0) { people[a].on[d] = -1; open++; }
-      if (q >= 0) { people[q].on[d] = slots[s].role; open--; }
+      const a = who[s], d = slots[s].d, r = slots[s].role;
+      if (a >= 0) { people[a].on[d] = -1; open++; if (--have[d][r] === 0) bare++; }
+      if (q >= 0) { people[q].on[d] = r; open--; if (have[d][r]++ === 0) bare--; }
       who[s] = q;
     };
 
@@ -200,16 +203,16 @@
       if (best >= 0) { place(s, best); costs[best] = price(c, people[best]); }
     }
 
-    // 2. Search. Each step moves one on-call to another resident, or swaps two on-calls. A step that breaks a hard
-    //    rule is undone at once. A step that makes the month worse is sometimes kept early on, so the search can
+    // 2. Search. Each step moves one on-call to another resident, swaps two on-calls, or moves an on-call into an
+    //    open slot. A step that breaks a hard rule is undone at once. A step that makes the month worse is sometimes kept early on, so the search can
     //    climb out of a dead end; later only improvements are kept.
-    const total = () => costs.reduce((a, b) => a + b, 0) + W.open * open;
+    const total = () => costs.reduce((a, b) => a + b, 0) + gap();
     let now = total(), bestTotal = now, bestWho = who.slice(), tried = 0, kept = 0;
-    const settle = (touched, before, wasOpen, T) => {
+    const settle = (touched, before, was, T) => {
       // `touched` residents were changed; keep the change if it is legal and good enough, else say no
       for (const q of touched) if (broken(c, people[q])) return false;
       const fresh = touched.map((q) => price(c, people[q]));
-      let delta = W.open * (open - wasOpen);
+      let delta = gap() - was;
       touched.forEach((q, i) => { delta += fresh[i] - before[i]; });
       // while the search is warm (T > 0) an equal or slightly worse month may be kept; in the last pass only a better one
       if (T > 0 ? delta > 0 && rnd() >= Math.exp(-delta / T) : delta > -1e-9) return false;
@@ -220,20 +223,29 @@
     const move = (s, q, T) => { // slot s goes to resident q
       const a = who[s], d = slots[s].d;
       if (a === q || people[q].on[d] >= 0 || !people[q].free[d]) return false;
-      const touched = a >= 0 ? [a, q] : [q], before = touched.map((x) => costs[x]), wasOpen = open;
+      const touched = a >= 0 ? [a, q] : [q], before = touched.map((x) => costs[x]), was = gap();
       place(s, q);
-      if (settle(touched, before, wasOpen, T)) return true;
+      if (settle(touched, before, was, T)) return true;
       place(s, a);
       return false;
     };
-    const swap = (s1, s2, T) => { // the residents of two slots change places
+    const swap = (s1, s2, T) => { // the residents of two slots change places; when one of the slots is open, the on-call moves into it
       const a = who[s1], b = who[s2], d1 = slots[s1].d, d2 = slots[s2].d;
-      if (a < 0 || b < 0 || a === b) return false;
+      if (a === b) return false;
+      if (a < 0 || b < 0) { // so a month that cannot be fully staffed still chooses which on-calls stay open
+        const from = a < 0 ? s2 : s1, to = a < 0 ? s1 : s2, q = a < 0 ? b : a, d = slots[to].d;
+        if (!people[q].free[d] || (d !== slots[from].d && people[q].on[d] >= 0)) return false;
+        const before = [costs[q]], was = gap();
+        place(from, -1); place(to, q);
+        if (settle([q], before, was, T)) return true;
+        place(to, -1); place(from, q);
+        return false;
+      }
       if (d1 !== d2 && (people[b].on[d1] >= 0 || people[a].on[d2] >= 0)) return false;
       if (!people[b].free[d1] || !people[a].free[d2]) return false;
-      const before = [costs[a], costs[b]], wasOpen = open;
+      const before = [costs[a], costs[b]], was = gap();
       place(s1, -1); place(s2, -1); place(s1, b); place(s2, a);
-      if (settle([a, b], before, wasOpen, T)) return true;
+      if (settle([a, b], before, was, T)) return true;
       place(s1, -1); place(s2, -1); place(s1, a); place(s2, b);
       return false;
     };

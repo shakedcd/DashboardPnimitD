@@ -133,6 +133,20 @@ for (const rules of [{ perMonth: 5 }, { perMonth: 4 }, { rest: 4 }, { rest: 5 },
   assert.ok(!S.capacity(inputFor('2027-01', { perWeekend: 1 })).ok, 'one rest-day on-call each cannot cover the weekends');
 }
 
+// ---- a month that cannot be fully staffed is thinned, not left without cover: with five on-calls each, the open
+//      on-calls are second ward on-calls, every day keeps someone in each role, and the wishes are still honoured ----
+{
+  let want = 0, asked = 0;
+  for (const ym of MONTHS) {
+    const input = inputFor(ym, { perMonth: 5 }), { assign, report } = S.solve(input);
+    assert.ok(report.filled < report.slots && report.problems.length === 0, `${ym}: five a month cannot hold the month, and no rule is broken`);
+    for (const d of input.days) for (const role of S.ROLES) if (d[role] > 0) assert.ok(assign[d.date][role].length > 0, `${ym} ${d.date}: somebody is on ${role} on-call`);
+    assert.strictEqual(report.wishes.avoid.kept, report.wishes.avoid.asked, `${ym}: "rather not" is kept in a thin month`);
+    want += report.wishes.want.kept; asked += report.wishes.want.asked;
+  }
+  assert.ok(want >= asked - 2, `"would like" days are given in thin months too (${want}/${asked})`);
+}
+
 // ---- the second reading catches a planted mistake of every kind ----
 {
   const ym = '2027-01', input = inputFor(ym), { assign } = S.solve(input);

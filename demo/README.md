@@ -58,11 +58,11 @@ Nothing is read from the network and nothing is sent anywhere. There is no serve
 
 **Soft goals** are weighed against each other: an even share of on-calls, of rest-day on-calls and of emergency-room on-calls (in proportion to the days a resident is available), fewer on-calls for those who did more in the past year, "rather not" days, "would like" days, and space between on-calls.
 
-**Search:** a first draft fills the hardest days first. Then simulated annealing tries 60,000 changes (move an on-call to another resident, or swap two), undoing any change that breaks a hard rule. A last pass takes every single change that still helps. This runs three times from different drafts and the best month wins. A seed drives the search, so the same input always gives the same schedule.
+**Search:** a first draft fills the hardest days first. Then simulated annealing tries 60,000 changes (move an on-call to another resident, swap two, or move one into an open slot), undoing any change that breaks a hard rule. A last pass takes every single change that still helps. This runs three times from different drafts and the best month wins. A seed drives the search, so the same input always gives the same schedule.
 
 **Second check:** `check()` reads the finished schedule against every rule again, written separately from the search. The result screen shows its count.
 
-**When the rules cannot hold the month:** the on-call stays open, and the report says for every resident which rule stood in the way.
+**When the rules cannot hold the month:** the on-call stays open, and the report says for every resident which rule stood in the way. The search also chooses which on-calls stay open: a second ward on-call goes first, so that no day is left with nobody on the ward or in the emergency room while that can be avoided.
 
 This is constraint-search AI. It is not a language model: it cannot invent a name or a date, and a hard rule cannot be talked around.
 
