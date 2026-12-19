@@ -243,6 +243,9 @@ dialog::backdrop { background: rgba(10, 12, 20, .45); }
 
 .changed { margin-inline-start: auto; background: #ffd9d4; color: #8f1f12; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; }
 .banner.change { background: var(--red-bg); color: var(--red); font-weight: 600; }
+/* the demo's ribbon: invented doctors must never be taken for real ones */
+.demo-bar { background: var(--violet-bg); color: var(--violet); border-radius: 12px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; margin-bottom: 12px; text-align: center; }
+.demo-bar b { background: var(--violet); color: var(--card); border-radius: 999px; padding: 2px 9px; margin-inline-end: 8px; font-weight: 800; }
 .banner.change button { text-decoration: underline; font-weight: 700; margin-inline-start: 6px; }
 
 .next { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; overflow: hidden; }

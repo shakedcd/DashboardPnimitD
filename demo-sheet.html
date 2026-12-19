@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>גיליון ההדגמה</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <style>
+    :root { --bg: #f3f4f8; --card: #fff; --ink: #141824; --muted: #677084; --line: #d9dde7; --accent: #1f3a8a; --head: #e8effe; --date: #fdf6d8; color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #10131a; --card: #1a1e28; --ink: #eef0f6; --muted: #98a0b3; --line: #2f3545; --accent: #9db7ff; --head: #1b2a4d; --date: #3a3413; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+    main { max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p { margin: 0 0 10px; color: var(--muted); max-width: 70ch; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+    .bar b { font-size: 17px; min-width: 9ch; text-align: center; }
+    button, .btn { font: inherit; font-weight: 650; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 14px; cursor: pointer; text-decoration: none; }
+    .btn.main { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .grow { flex: 1; }
+    .wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+    table { border-collapse: collapse; min-width: 880px; width: 100%; font-size: 13.5px; }
+    td, th { border: 1px solid var(--line); padding: 5px 8px; text-align: start; vertical-align: top; height: 30px; }
+    th { background: var(--head); position: sticky; top: 0; white-space: nowrap; }
+    td.date { background: var(--date); font-weight: 700; white-space: nowrap; }
+    tr.first td { border-top: 2px solid var(--muted); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+    ol { color: var(--muted); padding-inline-start: 20px; max-width: 70ch; }
+    code, .name { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; white-space: nowrap; }
+    code { direction: ltr; unicode-bidi: isolate; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>גיליון ההדגמה</h1>
+  <p>כך נראית לשונית של חודש בגיליון שהאפליקציה קוראת: שורת כותרת, ואחריה כמה שורות לכל יום. המחלקה מומצאת וכל השמות בדויים. הגיליון נוצר במכשיר הזה ולא נקרא משום מקום.</p>
+  <div class="bar">
+    <button type="button" id="prev">החודש הקודם</button>
+    <b id="tab"></b>
+    <button type="button" id="next">החודש הבא</button>
+    <span class="grow"></span>
+    <button type="button" id="copy">העתקה להדבקה ב-Google Sheets</button>
+    <a class="btn main" href="./?demo">לאפליקציה בהדגמה</a>
+  </div>
+  <div class="wrap" id="grid"></div>
+  <h2 style="font-size:17px;margin:22px 0 6px">רוצים להריץ על גיליון אמיתי משלכם?</h2>
+  <ol>
+    <li>יוצרים גיליון חדש ב-Google Sheets ונותנים ללשונית את שם החודש בדיוק כמו כאן, למשל <b class="name" id="tabname"></b>.</li>
+    <li>לוחצים כאן על "העתקה" ומדביקים בתא A1 של הלשונית.</li>
+    <li>משתפים את הגיליון כ"כל מי שיש לו את הקישור: צופה".</li>
+    <li>פותחים את האפליקציה בלי <code>?demo</code> ומדביקים בה את הקישור לגיליון.</li>
+  </ol>
+</main>
+<script src="parse.js"></script>
+<script src="holidays.js"></script>
+<script src="demo.js"></script>
+<script>
+(function () {
+  'use strict';
+  const R = window.Rota, Demo = window.RotaDemo;
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  let ym = new URLSearchParams(location.search).get('ym');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym || '')) ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const step = (n) => { let [y, m] = ym.split('-').map(Number); m += n - 1; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12 + 1; ym = `${y}-${pad(m)}`; };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // A date cell is kept the way Google sends it ("Date(2026,11,5)", months from 0); on screen it reads 5.12.2026.
+  const asDate = (v) => { const m = /^Date\((\d+),(\d+),(\d+)\)$/.exec(v || ''); return m ? { y: +m[1], m: +m[2] + 1, d: +m[3] } : null; };
+  const shown = (v) => { const d = asDate(v); return d ? `${d.d}.${d.m}.${d.y}` : v == null ? '' : v; };
+
+  function draw() {
+    const rows = Demo.grid(ym);
+    document.getElementById('tab').textContent = R.tabName(ym);
+    document.getElementById('tabname').textContent = R.tabName(ym);
+    document.title = `גיליון ההדגמה · ${R.tabName(ym)}`;
+    try { history.replaceState(null, '', `?ym=${ym}`); } catch (e) { /* file:// */ }
+    const box = document.getElementById('grid');
+    if (rows.length < 2) { box.innerHTML = `<div class="empty">אין לשונית בשם "${esc(R.tabName(ym))}" בגיליון ההדגמה. הוא מתחיל ב${esc(R.tabName(Demo.FIRST))} ונכתב כמה חודשים קדימה.</div>`; return; }
+    const head = rows[0].map((c) => `<th>${esc(shown(c))}</th>`).join('');
+    const body = rows.slice(1).map((r) => {
+      const first = r.some((c, i) => i > 2 && i < 8 && c) && r[7]; // the row that opens a day's block carries its "כונן"
+      return `<tr class="${first ? 'first' : ''}">${r.map((c, i) => `<td class="${i === 0 && c ? 'date' : ''}">${esc(shown(c))}</td>`).join('')}</tr>`;
+    }).join('');
+    box.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  document.getElementById('prev').addEventListener('click', () => { step(-1); draw(); });
+  document.getElementById('next').addEventListener('click', () => { step(1); draw(); });
+  document.getElementById('copy').addEventListener('click', (e) => {
+    const text = Demo.tsv(ym); // dates go out in a form every Google Sheets language setting reads the same way
+    const done = (ok) => { e.target.textContent = ok ? 'הועתק ✓' : 'ההעתקה נחסמה בדפדפן הזה'; setTimeout(() => { e.target.textContent = 'העתקה להדבקה ב-Google Sheets'; }, 2500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+    else done(false);
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
