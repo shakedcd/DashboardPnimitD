@@ -308,7 +308,7 @@
           <ol>
             <li>${t('קורא מהגיליון את 12 החודשים האחרונים: מי עשה כמה תורנויות, ומי בחופשה.', 'It reads the past 12 months from the sheet: who did how many on-calls, and who is on leave.')}</li>
             <li>${t('בונה טיוטה: קודם הימים הקשים (שישי, שבת, חג, וימים שמעט מתמחים פנויים בהם).', 'It builds a first draft: the hard days first (Fridays, Saturdays, holidays, and days on which few residents are free).')}</li>
-            <li>${t('מנסה כ-180,000 שינויים (העברת תורנות, החלפה בין שניים) ושומר רק מה שמשפר ולא מפר אף כלל.', 'It tries about 180,000 changes (moving an on-call, swapping two) and keeps only what improves the month and breaks no rule.')}</li>
+            <li>${t('מנסה כ-190,000 שינויים (העברת תורנות, החלפה בין שניים). שינוי שמפר כלל מבוטל מיד, ושינוי שמשפר את החודש נשמר.', 'It tries about 190,000 changes (moving an on-call, swapping two). A change that breaks a rule is undone at once, and one that improves the month is kept.')}</li>
             <li>${t('בדיקה שנייה, נפרדת, עוברת על התוצאה מול כל כלל. מה שאי אפשר לאייש נשאר פתוח, עם הסיבה.', 'A second, separate check reads the result against every rule. What cannot be staffed stays open, with the reason.')}</li>
           </ol>
           <p class="plan-fine">${t('זה AI מסוג חיפוש עם אילוצים, לא צ\'אטבוט: הוא לא מנחש ולא ממציא, רץ כולו במכשיר, ושום דבר לא נשלח החוצה.', 'This is constraint-search AI, not a chatbot: it does not guess or invent, it runs entirely on the device, and nothing is sent anywhere.')}</p>
